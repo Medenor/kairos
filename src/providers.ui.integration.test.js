@@ -160,7 +160,7 @@ test('notices of shared mode: a conflict offers keep theirs / reapply mine, a du
 
 const paceStart = Date.parse('2026-03-02T00:00:00Z')
 const hourMs = 3600000
-function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = false, shortHistory = false, ageHours = 1 } = {}) {
+function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = false, shortHistory = false, noHistory = false, ageHours = 1 } = {}) {
   const [svc] = sampleServices().filter(({ id }) => id === WEEKLY_ID)
   const quota = svc.quotas[0]
   quota.showWeeklyTrend = optedIn
@@ -171,7 +171,7 @@ function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = f
     id: `test-${week}-${elapsed}-${quotaId}-${providerId}`, providerId, quotaId, type: quota.type, value: amount,
     readAt: new Date(paceStart + (168 * week + elapsed) * hourMs).toISOString(),
   })
-  const readings = [-3, -2, -1].map((week) => reading(week, shortHistory && week === -3 ? 12 : hour, 30))
+  const readings = (noHistory ? [] : [-3, -2, -1]).map((week) => reading(week, shortHistory && week === -3 ? 12 : hour, 30))
   readings.push(reading(0, hour, 99, quota.id, 'other-provider'), reading(0, hour, 99, 'other-quota'))
   if (value != null) readings.push(reading(0, hour, value))
   const quotaState = { ...sampleState()[WEEKLY_ID], [quota.id]: open ? undefined : value, __last_reset_date: resetDate }
@@ -209,6 +209,13 @@ test('expanded weekly pace renders the points, references, equivalent and both e
   assert.match(empty, /No reading in this cycle/)
   assert.match(empty, /Even pace/)
   assert.doesNotMatch(empty, /<circle/)
+})
+
+test('an empty chart describes both even-pace endpoints as visible text', () => {
+  const markup = paceFixture(null, { open: true, noHistory: true })
+  assert.match(markup, /No reading in this cycle/)
+  assert.match(markup, /<p>Even pace[^<]*0% at reset to 100% at the next reset[^<]*<\/p>/)
+  assert.doesNotMatch(markup, /<circle|<polyline|<table/)
 })
 
 test('weekly trend controls appear only for weekly percentages and respect stored preferences', () => {

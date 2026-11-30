@@ -58,7 +58,7 @@ export default function WeeklyQuotaPace({ label, pace }) {
             </>
           )}
           {usualEndsEarly && <p>The usual line ends where fewer than 3 past weeks have enough data to compare.</p>}
-          <p>Even pace spreads usage evenly from reset to reset.</p>
+          <p>Even pace spreads usage evenly from 0% at reset to 100% at the next reset.</p>
         </div>
         <div className={styles.visual}>
           <p className={styles.axisLabel} aria-hidden="true">Quota used</p>

@@ -53,8 +53,11 @@ function latestComparison(currentPoints, weeks, now) {
   }
   const usualPct = medianAt(usable, latest.position)
   const differencePts = latest.usedPct - usualPct
-  const status = differencePts > USUAL_THRESHOLD_PTS ? 'above-usual'
-    : differencePts < -USUAL_THRESHOLD_PTS ? 'below-usual' : 'usual-pace'
+  // Interpolation and subtraction can put an exact threshold a few floating-point steps outside it.
+  const roundingError = 4 * Number.EPSILON * Math.max(latest.usedPct, usualPct, USUAL_THRESHOLD_PTS)
+  const threshold = USUAL_THRESHOLD_PTS + roundingError
+  const status = differencePts > threshold ? 'above-usual'
+    : differencePts < -threshold ? 'below-usual' : 'usual-pace'
   return { usableWeeks, usualPct, differencePts, status, ageMs }
 }
 

@@ -50,3 +50,8 @@
 ## Implementation strategy
 
 The first demonstrable increment is the collapsed verdict and age with seeded opt-in data. Follow with the opt-in workflow and chart. The complete release includes all three stories and final verification.
+
+## Phase 7: Convergence
+
+- [x] T015 Preserve both inclusive 10-point verdict boundaries through interpolation in `src/history/pace.js` per FR-007, US1/AC3 and SC-003 (partial). Add regression fixtures for 22% against 12% interpolated usual and 45% against 55% interpolated usual. Retain above- and below-usual verdicts for differences genuinely outside the band.
+- [x] T016 State the even-pace reference endpoints in the accessible chart text in `src/components/WeeklyQuotaPace.jsx` per FR-004, FR-010 and US3/AC2 (partial). Verify that an opted-in quota with neither current readings nor usable past weeks exposes the same 0% at reset to 100% at the next reset reference as the SVG.

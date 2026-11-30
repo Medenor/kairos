@@ -94,3 +94,15 @@ test('a historical week holds for 48 elapsed hours across the autumn clock chang
   // The historical final reading sits 49 hours into a 169-hour cycle.
   assert.equal(chartPace(result).usualSegments.at(-1).at(-1).position, 97 / 169)
 })
+
+test('interpolated medians preserve both inclusive 10-point boundaries', () => {
+  const scenarios = [
+    { pastHour: 15, currentHour: 3, boundary: 22, outside: 22.000000001, status: 'above-usual' },
+    { pastHour: 12, currentHour: 11, boundary: 45, outside: 44.999999999, status: 'below-usual' },
+  ]
+  for (const { pastHour, currentHour, boundary, outside, status } of scenarios) {
+    const past = [-3, -2, -1].map((week) => at(week, pastHour, 60))
+    assert.equal(compare([...past, at(0, currentHour, boundary)]).latestComparison.status, 'usual-pace')
+    assert.equal(compare([...past, at(0, currentHour, outside)]).latestComparison.status, status)
+  }
+})
