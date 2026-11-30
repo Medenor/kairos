@@ -26,10 +26,10 @@ const NO_READINGS = []
 
 function paceLabel(pace, now) {
   const comparison = pace?.latestComparison
-  if (!comparison || comparison.usualPct === null) return ''
+  if (!comparison || comparison.usualPct === null) return null
   const verdict = comparison.status === 'usual-pace' ? 'Usual pace'
     : `${Math.round(Math.abs(comparison.differencePts))} pts ${comparison.status === 'above-usual' ? 'above' : 'below'} usual`
-  return `${verdict} · ${formatQuotaAge(pace.currentPoints.at(-1).readAt, now)}`
+  return { verdict, age: formatQuotaAge(pace.currentPoints.at(-1).readAt, now) }
 }
 
 const BALANCE_NOTE = { exhausted: 'exhausted', low: 'low', ok: 'above the low-balance level' }
@@ -59,9 +59,9 @@ function Gauge({ quota, reading }) {
 }
 
 // One read-only line per quota, shown while the card is collapsed.
-function GlanceRow({ quota, value, stamp, now, pace }) {
+function GlanceRow({ quota, value, stamp, now, pace, needsReset }) {
   const reading = describeReading(quota, value)
-  const age = pace || (isReading(value) ? formatQuotaAge(stamp, now) : '')
+  const age = pace?.age ?? (isReading(value) ? formatQuotaAge(stamp, now) : '')
   return (
     <div className={styles.glanceRow}>
       <span className={styles.glanceLabel}>{quota.label}</span>
@@ -70,7 +70,10 @@ function GlanceRow({ quota, value, stamp, now, pace }) {
         {reading.balanceState && reading.balanceState !== 'ok' ? ` · ${BALANCE_NOTE[reading.balanceState]}` : ''}
       </span>
       <Gauge quota={quota} reading={reading} />
-      {age && <span className={styles.glanceAge}>{age}</span>}
+      {age && (
+        <span className={styles.glanceAge}>{pace && <><strong>{pace.verdict}</strong>{' · '}</>}{age}</span>
+      )}
+      {needsReset && <span className={styles.glanceAge}>Set a last reset date to show weekly pace.</span>}
     </div>
   )
 }
@@ -81,7 +84,7 @@ function QuotaRow({ quota, value, onChange, stamp, now, pace }) {
   const errorId = useId()
   const unread = !isReading(value)
   const reading = describeReading(quota, value)
-  const ageLabel = pace || (unread ? '' : formatQuotaAge(stamp, now))
+  const ageLabel = pace?.age ?? (unread ? '' : formatQuotaAge(stamp, now))
   const ageClass = `${styles.quotaAge} ${pace || stamp ? '' : styles.quotaAgeNever}`
   const isCurrency = quota.type === 'currency'
   const unit = isCurrency ? quota.currency || 'balance' : quota.type === 'remaining_pct' ? '% left' : '% used'
@@ -132,7 +135,7 @@ function QuotaRow({ quota, value, onChange, stamp, now, pace }) {
           {reading.balanceState === 'ok' && `Above the low-balance level (${lowBalance}${quota.currency ? ` ${quota.currency}` : ''})`}
         </div>
       ) : <Gauge quota={quota} reading={{ ...reading, consumedPct: getConsumedPct(quota, value) }} />)}
-      {ageLabel && <div className={ageClass}>{ageLabel}</div>}
+      {ageLabel && <div className={ageClass}>{pace && <><strong>{pace.verdict}</strong>{' · '}</>}{ageLabel}</div>}
     </div>
   )
 }
@@ -153,7 +156,7 @@ export function costLabel(svc) {
   return typeof svc.cost === 'number' && svc.cost > 0 ? `${svc.cost.toFixed(2)}${svc.costCurrency ?? ''}/mo` : null
 }
 
-function ResetTrackingRow({ svc, quotaState, onUpdate, now }) {
+function ResetTrackingRow({ svc, quotaState, onUpdate, now, inputId }) {
   const rawResetDate = quotaState[RESET_DATE_KEY]
   const lastResetDate = typeof rawResetDate === 'string' && rawResetDate ? rawResetDate : null
   const timedCycle = svc.resetTime && historyPeriods({
@@ -170,7 +173,7 @@ function ResetTrackingRow({ svc, quotaState, onUpdate, now }) {
   return (
     <div className={styles.resetBlock}>
       <div className={styles.resetHeader}>
-        <span className={styles.resetLabel}>Last reset date</span>
+        <label className={styles.resetLabel} htmlFor={inputId}>Last reset date</label>
         {!timedCycle && (
           <span className={`${styles.resetState} ${styles[`resetState_${resetInfo.state}`] || ''}`}>
             {resetInfo.label}
@@ -179,6 +182,7 @@ function ResetTrackingRow({ svc, quotaState, onUpdate, now }) {
       </div>
       <div className={styles.resetControls}>
         <input
+          id={inputId}
           className={styles.resetInput}
           type="date"
           value={lastResetDate || ''}
@@ -214,15 +218,31 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
   const anyReading = svc.quotas.some((q) => isReading(quotaState[q.id]))
   const [open, setOpen] = useState(() => svc.quotas.some((q) => !isReading(quotaState[q.id])))
 
+  const resetInputId = useId()
   const resetDate = quotaState[RESET_DATE_KEY]
   const { resetType, resetTime, resetTimeZone, quotas } = svc
   const nowMs = Number(now)
+  const trendQuotas = useMemo(() => new Set(resetType === 'weekly'
+    ? quotas.filter((q) => q.showWeeklyTrend === true && q.type !== 'currency').map((q) => q.id)
+    : []), [resetType, quotas])
   const pace = useMemo(() => weeklyPaces({
-    resetDate, resetTime, resetTimeZone, now: nowMs, readings,
-    quotaIds: new Set(resetType === 'weekly'
-      ? quotas.filter((q) => q.showWeeklyTrend === true && q.type !== 'currency').map((q) => q.id)
-      : []),
-  }), [resetDate, resetTime, resetTimeZone, nowMs, readings, resetType, quotas])
+    resetDate, resetTime, resetTimeZone, now: nowMs, readings, quotaIds: trendQuotas,
+  }), [resetDate, resetTime, resetTimeZone, nowMs, readings, trendQuotas])
+  const needsReset = trendQuotas.size > 0 && !pace.size
+
+  const [primaryAction, ...otherActions] = actions
+  const renderAction = (action) => (
+    <button
+      key={action.label}
+      type="button"
+      className={styles.confirmBtn}
+      onClick={action.onClick}
+      disabled={action.disabled}
+      title={action.title}
+    >
+      {action.label}
+    </button>
+  )
 
   return (
     <details className={styles.card} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
@@ -240,14 +260,14 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
               </span>
             )}
             <span className={styles.toggle}>
-              <span className={styles.toggleClosed}>Update</span>
+              <span className={styles.toggleClosed}>{trendQuotas.size ? 'Details' : 'Update'}</span>
               <span className={styles.toggleOpen}>Done</span>
             </span>
           </div>
         </div>
         <div className={styles.glance}>
           {svc.quotas.map((q) => (
-            <GlanceRow key={q.id} quota={q} value={quotaState[q.id]} stamp={quotaState[quotaTimeKey(q.id)]} now={now} pace={paceLabel(pace.get(q.id), now)} />
+            <GlanceRow key={q.id} quota={q} value={quotaState[q.id]} stamp={quotaState[quotaTimeKey(q.id)]} now={now} pace={paceLabel(pace.get(q.id), now)} needsReset={needsReset && trendQuotas.has(q.id)} />
           ))}
         </div>
       </summary>
@@ -267,6 +287,10 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
           </div>
         ))}
 
+        {needsReset && (
+          <p className={styles.resetHint}><a href={`#${resetInputId}`}>Set a last reset date</a> to show weekly pace.</p>
+        )}
+
         {onConfirm && svc.quotas.length > 0 && (
           <div className={styles.confirmRow}>
             <button
@@ -281,26 +305,21 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
         )}
 
         {hasSchedule(svc) && (
-          <ResetTrackingRow svc={svc} quotaState={quotaState} onUpdate={onUpdate} now={now} />
+          <ResetTrackingRow svc={svc} quotaState={quotaState} onUpdate={onUpdate} now={now} inputId={resetInputId} />
         )}
 
         <div className={styles.footer}>
           {resetLabel(svc)}{svc.note ? ` · ${svc.note}` : ''}
         </div>
-        {actions.length > 0 && (
+        {primaryAction && (
           <div className={styles.actionRow}>
-            {actions.map((action) => (
-              <button
-                key={action.label}
-                type="button"
-                className={styles.confirmBtn}
-                onClick={action.onClick}
-                disabled={action.disabled}
-                title={action.title}
-              >
-                {action.label}
-              </button>
-            ))}
+            {renderAction(primaryAction)}
+            {!trendQuotas.size ? otherActions.map(renderAction) : otherActions.length > 0 && (
+              <details className={styles.moreActions}>
+                <summary>More actions</summary>
+                <div className={styles.actionRow}>{otherActions.map(renderAction)}</div>
+              </details>
+            )}
           </div>
         )}
         {svc.flags && svc.flags.length > 0 && (

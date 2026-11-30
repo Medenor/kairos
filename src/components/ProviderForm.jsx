@@ -220,11 +220,17 @@ export default function ProviderForm({ initial, mode = 'create', onSubmit, onCan
               </div>
             )}
             {draft.scheduleType === 'weekly' && q.type !== 'currency' && (
-              <label className={styles.trendCheck}>
-                <input type="checkbox" checked={q.showWeeklyTrend === true}
-                  onChange={(e) => setQuota(i, { showWeeklyTrend: e.target.checked })} />
-                Show weekly trend
-              </label>
+              <div>
+                <label className={styles.trendCheck}>
+                  <input type="checkbox" checked={q.showWeeklyTrend === true}
+                    aria-describedby={id(`trend-help-${i}`)}
+                    onChange={(e) => setQuota(i, { showWeeklyTrend: e.target.checked })} />
+                  Show weekly trend
+                </label>
+                <p id={id(`trend-help-${i}`)} className={styles.trendHint}>
+                  For quotas that reset weekly. The chart uses the provider’s last reset date.
+                </p>
+              </div>
             )}
             <div className={styles.gates} role="group" aria-label={`Tasks gated by ${q.label || 'this quota'}`}>
               <span className={styles.hint}>Gates: {q.gates ? '' : 'all tasks'}</span>

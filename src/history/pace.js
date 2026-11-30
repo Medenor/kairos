@@ -138,5 +138,12 @@ export function chartPace({ currentPoints, weeks, latestComparison }) {
     usualSegments.push(medianSegment(usable, start, end))
     start = end
   }
-  return { currentPoints, usualSegments, latestComparison }
+  return {
+    currentPoints: currentPoints.map((point) => {
+      const usable = usableAt(weeks, point.position)
+      return { ...point, usualPct: usable.length >= MIN_WEEKS ? medianAt(usable, point.position) : null }
+    }),
+    usualSegments,
+    latestComparison,
+  }
 }

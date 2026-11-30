@@ -200,3 +200,9 @@
   outline: 2px solid var(--color-text);
   outline-offset: 2px;
 }
+
+.trendHint {
+  margin: 0 0 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}

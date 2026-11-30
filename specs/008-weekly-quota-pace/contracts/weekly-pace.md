@@ -18,7 +18,7 @@ Positions are fractions from 0 (reset) to 1 (next reset). Values are percentages
 
 | Field | Shape | Meaning |
 | --- | --- | --- |
-| `currentPoints` | Array of `{ position, usedPct, readAt }` | Current readings ordered by timestamp. `readAt` is the recorded timestamp. |
+| `currentPoints` | Array of `{ position, usedPct, readAt, usualPct }` | Current readings ordered by timestamp. `readAt` is the recorded timestamp. `usualPct` is the usual value at the reading, or null where history is insufficient. |
 | `usualSegments` | Array of arrays of `{ position, usedPct }` | Supported runs ordered by position. Draw each run separately. Adjacent runs may share a boundary position when the median jumps. |
 | `latestComparison` | `null` or `{ usableWeeks, usualPct, differencePts, status, ageMs }` | `null` means no current reading. `status` is `above-usual`, `below-usual`, `usual-pace`, or `insufficient-history`. For insufficient history, `usualPct` and `differencePts` are null. Age is elapsed milliseconds since the reading. |
 
