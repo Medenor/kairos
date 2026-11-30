@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { quotaEntry } from './quotaEntry'
 import {
   DEFAULT_LOW_BALANCE,
   RESET_DATE_KEY,
@@ -64,112 +65,62 @@ function GlanceRow({ quota, value, stamp, now }) {
 
 function QuotaRow({ quota, value, onChange, stamp, now }) {
   const [draft, setDraft] = useState(null)
+  const [error, setError] = useState('')
+  const errorId = useId()
   const unread = !isReading(value)
-  const cPct = unread ? 0 : getConsumedPct(quota, value)
   const reading = describeReading(quota, value)
   const ageLabel = unread ? '' : formatQuotaAge(stamp, now)
   const ageClass = `${styles.quotaAge} ${stamp ? '' : styles.quotaAgeNever}`
   const isCurrency = quota.type === 'currency'
+  const unit = isCurrency ? quota.currency || 'balance' : quota.type === 'remaining_pct' ? '% left' : '% used'
   const lowBalance = typeof quota.lowBalance === 'number' && quota.lowBalance > 0 ? quota.lowBalance : DEFAULT_LOW_BALANCE
 
-  const handleIncrement = (val) => {
-    const next = value + val
-    onChange(isCurrency ? Math.max(0, next) : Math.min(100, Math.max(0, next)))
+  function commit() {
+    if (draft === null) return
+    const result = quotaEntry(draft, value, isCurrency)
+    if (result.error) {
+      setError(result.error)
+      return
+    }
+    setError('')
+    setDraft(null)
+    if (result.value !== undefined) onChange(result.value)
   }
 
-  // Save a completed entry so partial numbers and a cleared input never become readings.
-  const numberInput = {
-    value: draft ?? (unread ? '' : value),
-    onChange: (event) => setDraft(event.target.value),
-    onBlur: (event) => {
-      const input = event.currentTarget
-      if (draft !== null && input.validity.valid && Number.isFinite(input.valueAsNumber)) {
-        onChange(input.valueAsNumber)
-      }
-      setDraft(null)
-    },
-    onKeyDown: (event) => {
-      if (event.key === 'Enter') event.currentTarget.blur()
-    },
-  }
-
-  // No stored value yet (for instance a definition that arrived before its readings): never show
-  // undefined or NaN, and let the user enter the first reading.
-  if (unread) {
-    return (
-      <div className={styles.quotaBlock}>
-        <div className={styles.stepperRow}>
-          <span className={styles.quotaLabel}>
-            {quota.label}
-            {quota.subnote && <span className={styles.subnote}> ({quota.subnote})</span>}
-          </span>
-          <div className={styles.stepperWrap}>
-            <span className={styles.subnote}>No reading yet</span>
-            <input
-              className={styles.numInput}
-              type="number"
-              min={0}
-              max={isCurrency ? undefined : 100}
-              step="any"
-              placeholder={isCurrency ? quota.currency || '' : '%'}
-              aria-label={`First reading for ${quota.label}`}
-              {...numberInput}
-            />
-          </div>
+  return (
+    <div className={styles.quotaBlock}>
+      <div className={styles.quotaRow}>
+        <span className={styles.quotaLabel}>
+          {quota.label}
+          {quota.subnote && <span className={styles.subnote}> ({quota.subnote})</span>}
+        </span>
+        <div className={styles.inputWrap}>
+          {unread && <span className={styles.subnote}>No reading yet</span>}
+          <input
+            className={styles.numInput}
+            type="text"
+            inputMode="decimal"
+            aria-label={`${quota.label}, ${unit}`}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? errorId : undefined}
+            value={draft ?? (unread ? '' : value)}
+            onFocus={(event) => event.currentTarget.select()}
+            onChange={(event) => { setDraft(event.target.value); setError('') }}
+            onBlur={commit}
+            onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+          />
+          <span className={styles.currencyUnit}>{unit}</span>
         </div>
       </div>
-    )
-  }
-
-  if (isCurrency) {
-    return (
-      <div className={styles.quotaBlock}>
-        <div className={styles.creditRow}>
-          <span className={styles.quotaLabel}>{quota.label}</span>
-          <div className={styles.stepperWrap}>
-            <button className={styles.stepBtn} onClick={() => handleIncrement(-1)} aria-label={`Decrease ${quota.label} by 1`}>−</button>
-            <input
-              className={styles.numInput}
-              type="number"
-              min={0}
-              step="any"
-              aria-label={`${quota.label} balance`}
-              {...numberInput}
-            />
-            <button className={styles.stepBtn} onClick={() => handleIncrement(1)} aria-label={`Increase ${quota.label} by 1`}>+</button>
-          </div>
-          <span className={styles.currencyUnit}>{quota.currency}</span>
-        </div>
+      <div id={errorId} className={styles.inputError} role="status">{error}</div>
+      {!unread && (isCurrency ? (
         <div className={styles.balanceNote}>
           {reading.balanceState === 'exhausted' && 'Exhausted'}
           {reading.balanceState === 'low' && `Low: below ${lowBalance}${quota.currency ? ` ${quota.currency}` : ''}`}
           {reading.balanceState === 'ok' && `Above the low-balance level (${lowBalance}${quota.currency ? ` ${quota.currency}` : ''})`}
         </div>
-        <div className={ageClass}>{ageLabel}</div>
-      </div>
-    )
-  }
-
-  return (
-    <div className={styles.quotaBlock}>
-      <div className={styles.stepperRow}>
-        <span className={styles.quotaLabel}>
-          {quota.label}
-          {quota.subnote && <span className={styles.subnote}> ({quota.subnote})</span>}
-        </span>
-        <div className={styles.stepperWrap}>
-          <button className={styles.stepBtn} onClick={() => handleIncrement(-5)} title="-5%" aria-label={`Decrease ${quota.label} by 5`}>-5</button>
-          <button className={styles.stepBtn} onClick={() => handleIncrement(-1)} title="-1%" aria-label={`Decrease ${quota.label} by 1`}>−</button>
-          <span className={styles.quotaValDisplay}>
-            {reading.text}
-            {reading.detail && <span className={styles.quotaValDetail}>{reading.detail}</span>}
-          </span>
-          <button className={styles.stepBtn} onClick={() => handleIncrement(1)} title="+1%" aria-label={`Increase ${quota.label} by 1`}>+</button>
-          <button className={styles.stepBtn} onClick={() => handleIncrement(5)} title="+5%" aria-label={`Increase ${quota.label} by 5`}>+5</button>
-        </div>
-      </div>
-      <Gauge quota={quota} reading={{ ...reading, consumedPct: cPct }} />
-      <div className={ageClass}>{ageLabel}</div>
+      ) : <Gauge quota={quota} reading={{ ...reading, consumedPct: getConsumedPct(quota, value) }} />)}
+      {!unread && <div className={ageClass}>{ageLabel}</div>}
     </div>
   )
 }
@@ -240,7 +191,7 @@ function ResetTrackingRow({ svc, quotaState, onUpdate, now }) {
 }
 
 // A provider is one collapsible card. Collapsed, it is a glance: name, status and one read-only line per
-// quota, so a few providers fit in a screen. Opened, it holds the controls: steppers, "still current",
+// quota, so a few providers fit in a screen. Opened, it holds the controls: quota inputs, "still current",
 // reset tracking and the card actions. A provider with a quota that has no reading yet starts opened so
 // the first reading can be entered; after that the card keeps whatever state the user left it in.
 // `actions`: optional [{ label, onClick, disabled, title }] rendered as buttons (edit, delete, ...).
