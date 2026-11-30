@@ -106,3 +106,19 @@ test('interpolated medians preserve both inclusive 10-point boundaries', () => {
     assert.equal(compare([...past, at(0, currentHour, outside)]).latestComparison.status, status)
   }
 })
+
+test('readings sharing an instant are ordered by usage, whatever their ids', () => {
+  const tied = (week, low, high) => [
+    { ...at(week, 24, 20), id: low },
+    { ...at(week, 24, 60), id: high },
+  ]
+  for (const [low, high] of [['a', 'b'], ['b', 'a']]) {
+    const past = [-3, -2, -1].flatMap((week) => tied(week, `${week}${low}`, `${week}${high}`))
+    const result = compare([...past, ...tied(0, `0${low}`, `0${high}`)])
+    assert.equal(result.latestComparison.usualPct, 60)
+    assert.deepEqual(result.currentPoints.map((p) => p.usedPct), [20, 60])
+  }
+  // Percent left is ordered by the usage it stands for.
+  const remaining = [-3, -2, -1].flatMap((week) => [at(week, 24, 40, 'remaining_pct'), at(week, 24, 20)])
+  assert.equal(compare([...remaining, at(0, 24, 50)]).latestComparison.usualPct, 60)
+})

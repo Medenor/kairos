@@ -4,11 +4,10 @@ import styles from './WeeklyQuotaPace.module.css'
 
 const percentage = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 const pct = (value) => `${percentage.format(value)}%`
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' })
 const x = (position) => 54 + position * 258
 const y = (usedPct) => 130 - usedPct * 1.18
 
-function PaceTable({ points, series, caption }) {
+function PaceTable({ points, series, caption, dateTime }) {
   const showsReadings = series === 'Reading'
   return (
     <table className={styles.table}>
@@ -37,7 +36,10 @@ function PaceTable({ points, series, caption }) {
 
 export default function WeeklyQuotaPace({ label, pace }) {
   const titleId = useId()
-  const { currentPoints, usualSegments, latestComparison } = useMemo(() => chartPace(pace), [pace])
+  const { currentPoints, usualSegments, latestComparison, timeZone } = useMemo(() => chartPace(pace), [pace])
+  // Reading times use the provider's reset time zone, like quota history, and the zone is named.
+  const dateTime = useMemo(() => new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short', timeZone }), [timeZone])
+  const zoneLabel = timeZone ?? dateTime.resolvedOptions().timeZone
   const count = latestComparison?.usableWeeks
   const latest = currentPoints.at(-1)
   const usualEnd = usualSegments.at(-1)?.at(-1).position
@@ -92,7 +94,8 @@ export default function WeeklyQuotaPace({ label, pace }) {
       <details className={styles.data}>
         <summary>Chart data</summary>
         <p>All usage values are percent used.</p>
-        {currentPoints.length > 0 && <PaceTable points={currentPoints} caption="Current cycle readings" series="Reading" />}
+        {currentPoints.length > 0 && <p>{`Reading times are shown in ${zoneLabel}.`}</p>}
+        {currentPoints.length > 0 && <PaceTable points={currentPoints} caption="Current cycle readings" series="Reading" dateTime={dateTime} />}
         {usualSegments.map((segment, index) => (
           <PaceTable key={index} points={segment} caption={usualSegments.length > 1 ? `Usual · segment ${index + 1}` : 'Usual'} series="Usual" />
         ))}

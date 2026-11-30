@@ -3,12 +3,16 @@ import { CYCLE_DAYS } from '../providers/schema.js'
 
 const MAX_WEEKS = 8
 const MIN_WEEKS = 3
-const USUAL_THRESHOLD_PTS = 10
+export const USUAL_THRESHOLD_PTS = 10
 const HOLD_MS = 48 * 60 * 60 * 1000
 
 function percentageReading(reading) {
   return (reading.type === 'consumed_pct' || reading.type === 'remaining_pct') &&
     Number.isFinite(reading.value) && reading.value >= 0 && reading.value <= 100
+}
+
+function percentUsed(reading) {
+  return reading.type === 'remaining_pct' ? 100 - reading.value : reading.value
 }
 
 function estimate(points, position) {
@@ -70,15 +74,18 @@ export function weeklyPaces({ resetDate, resetTime, resetTimeZone, now, readings
     readings: readings.filter((reading) => quotaIds.has(reading.quotaId) && percentageReading(reading)),
   })
   if (!periods.length) return result
+  const { timeZone } = periods[0]
 
   const groups = new Map([...quotaIds].map((id) => [id, { currentPoints: [], weeks: [] }]))
   for (const period of periods) {
     const start = Date.parse(period.start)
     const duration = Date.parse(period.end) - start
     const readingsByQuota = new Map()
-    for (const reading of period.readings.sort((a, b) => Date.parse(a.readAt) - Date.parse(b.readAt) || a.id.localeCompare(b.id))) {
+    // Readings of one instant are ordered by usage, never by their random id: the highest one counts as
+    // the latest, and is the one a past week keeps.
+    for (const reading of period.readings.sort((a, b) => Date.parse(a.readAt) - Date.parse(b.readAt) || percentUsed(a) - percentUsed(b))) {
       const elapsed = Date.parse(reading.readAt) - start
-      const usedPct = reading.type === 'remaining_pct' ? 100 - reading.value : reading.value
+      const usedPct = percentUsed(reading)
       if (!readingsByQuota.has(reading.quotaId)) readingsByQuota.set(reading.quotaId, [])
       const points = readingsByQuota.get(reading.quotaId)
       const point = { position: elapsed / duration, usedPct, readAt: reading.readAt }
@@ -96,7 +103,7 @@ export function weeklyPaces({ resetDate, resetTime, resetTimeZone, now, readings
     }
   }
   for (const [id, { currentPoints, weeks }] of groups) {
-    result.set(id, { currentPoints, weeks, latestComparison: latestComparison(currentPoints, weeks, now) })
+    result.set(id, { currentPoints, weeks, latestComparison: latestComparison(currentPoints, weeks, now), timeZone })
   }
   return result
 }
@@ -130,7 +137,7 @@ function medianSegment(weeks, start, end) {
   return sortedPositions(positions).map((position) => ({ position, usedPct: medianAt(weeks, position) }))
 }
 
-export function chartPace({ currentPoints, weeks, latestComparison }) {
+export function chartPace({ currentPoints, weeks, latestComparison, timeZone }) {
   const usualSegments = []
   let start = 0
   while (start < 1) {
@@ -148,5 +155,6 @@ export function chartPace({ currentPoints, weeks, latestComparison }) {
     }),
     usualSegments,
     latestComparison,
+    timeZone,
   }
 }

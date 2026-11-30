@@ -43,3 +43,13 @@ test('missing sides give no difference and nothing is mutated', () => {
   describeConflict(a, b)
   assert.equal(JSON.stringify([a, b]), frozen)
 })
+
+test('the weekly trend preference is shown in the quota text, and omitted means off', () => {
+  const base = sampleWeekly()
+  const trend = (showWeeklyTrend) => edit({ quotas: base.quotas.map((q, i) => (i ? q : { ...q, showWeeklyTrend })) })
+  assert.deepEqual(describeConflict(trend(false), base), [])
+  assert.deepEqual(describeConflict(base, trend(false)), [])
+  assert.deepEqual(describeConflict(trend(true), base), [
+    { field: 'Quotas', mine: 'Weekly quota (weekly trend), 5h slot', theirs: 'Weekly quota, 5h slot' },
+  ])
+})

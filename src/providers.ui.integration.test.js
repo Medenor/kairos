@@ -160,12 +160,13 @@ test('notices of shared mode: a conflict offers keep theirs / reapply mine, a du
 
 const paceStart = Date.parse('2026-03-02T00:00:00Z')
 const hourMs = 3600000
-function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = false, shortHistory = false, noHistory = false, ageHours = 1 } = {}) {
+function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = false, shortHistory = false, noHistory = false, ageHours = 1, liveValue = value, type, zone = 'UTC' } = {}) {
   const [svc] = sampleServices().filter(({ id }) => id === WEEKLY_ID)
   const quota = svc.quotas[0]
+  if (type) quota.type = type
   quota.showWeeklyTrend = optedIn
   svc.resetTime = '00:00'
-  svc.resetTimeZone = 'UTC'
+  svc.resetTimeZone = zone
   const hour = shortHistory ? 65 : 24
   const reading = (week, elapsed, amount, quotaId = quota.id, providerId = svc.id) => ({
     id: `test-${week}-${elapsed}-${quotaId}-${providerId}`, providerId, quotaId, type: quota.type, value: amount,
@@ -174,7 +175,9 @@ function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = f
   const readings = (noHistory ? [] : [-3, -2, -1]).map((week) => reading(week, shortHistory && week === -3 ? 12 : hour, 30))
   readings.push(reading(0, hour, 99, quota.id, 'other-provider'), reading(0, hour, 99, 'other-quota'))
   if (value != null) readings.push(reading(0, hour, value))
-  const quotaState = { ...sampleState()[WEEKLY_ID], [quota.id]: open ? undefined : value, __last_reset_date: resetDate }
+  const quotaState = { ...sampleState()[WEEKLY_ID], [quota.id]: liveValue, __last_reset_date: resetDate }
+  // A quota without a reading opens the card, without touching the quota under test.
+  if (open) quotaState[svc.quotas[1].id] = undefined
   return manager({ providers: [svc], state: { [WEEKLY_ID]: quotaState }, readings, now: new Date(paceStart + (hour + ageHours) * hourMs) })
 }
 
@@ -232,4 +235,38 @@ test('weekly trend controls appear only for weekly percentages and respect store
   for (const scheduleType of ['monthly', 'custom', 'none']) {
     assert.doesNotMatch(form({ ...initial, scheduleType }), /Show weekly trend/)
   }
+})
+
+test('a verdict computed from another usage than the card shows names the reading it used', () => {
+  assert.doesNotMatch(paceFixture(47, { open: true }), /used reading/)
+  // A history correction (or a record not synced yet) leaves the live value at 47.
+  const corrected = paceFixture(21, { liveValue: 47, open: true })
+  assert.equal((corrected.match(/Usual pace<\/strong> for the 21% used reading · updated 1 h ago/g) ?? []).length, 2)
+  assert.match(paceFixture(47, { liveValue: null }), /No reading yet.*above usual<\/strong> for the 47% used reading/)
+  // Remaining quotas are compared in percent used. The history here is 30% left, so 70% used.
+  assert.match(paceFixture(30, { type: 'remaining_pct' }), /30% left.*Usual pace<\/strong> · updated/)
+  assert.match(paceFixture(30, { type: 'remaining_pct', liveValue: 70 }), /Usual pace<\/strong> for the 70% used reading/)
+})
+
+test('a difference outside the usual band never reads as 10 points', () => {
+  assert.match(paceFixture(40.3), /<strong>10[.,]3 pts above usual<\/strong>/)
+  assert.match(paceFixture(40.04), /<strong>10[.,]1 pts above usual<\/strong>/)
+  assert.match(paceFixture(19.7), /<strong>10[.,]3 pts below usual<\/strong>/)
+  assert.match(paceFixture(40.6), /<strong>11 pts above usual<\/strong>/)
+  assert.match(paceFixture(40), /<strong>Usual pace<\/strong>/)
+})
+
+test('chart reading times use and name the provider reset time zone', () => {
+  const timeZone = 'America/Los_Angeles'
+  const markup = paceFixture(47, { open: true, zone: timeZone })
+  const readAt = new Date(paceStart + 24 * hourMs)
+  const expected = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short', timeZone }).format(readAt)
+  assert.ok(markup.includes(`>${expected}</time>`), expected)
+  assert.match(markup, /Reading times are shown in America\/Los_Angeles\./)
+})
+
+test('a card with a weekly trend keeps every provider action visible', () => {
+  const markup = paceFixture(47, { open: true })
+  for (const label of ['Edit', 'Duplicate', 'Move up', 'Move down', 'Delete']) assert.match(markup, new RegExp(`>${label}<`))
+  assert.doesNotMatch(markup, /More actions/)
 })

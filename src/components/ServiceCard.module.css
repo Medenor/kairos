@@ -452,30 +452,9 @@
   text-underline-offset: 2px;
 }
 
-.moreActions summary {
-  cursor: pointer;
-  width: fit-content;
-  padding: 7px 8px;
-  font-size: 13px;
-  min-height: 32px;
-  touch-action: manipulation;
-}
-
-.moreActions summary:focus-visible,
 .resetHint a:focus-visible {
   outline: 2px solid var(--color-text);
   outline-offset: 2px;
-}
-
-.moreActions .actionRow {
-  margin-top: 4px;
-  margin-bottom: 0;
-}
-
-@media (max-width: 480px) {
-  .moreActions summary {
-    min-height: 36px;
-  }
 }
 
 @media (max-width: 360px) {

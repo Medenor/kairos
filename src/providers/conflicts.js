@@ -5,7 +5,10 @@ const JSON_EQUAL = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? n
 
 const money = (cost) => (cost ? `${cost.amount}${cost.currency}` : 'none')
 const schedule = (s) => (!s ? 'none' : s.type === 'custom' ? `every ${s.cycleDays} days` : s.type)
-const quotaLabels = (quotas) => (quotas ?? []).map((q) => q.label).join(', ') || 'none'
+const quotaLabels = (quotas) =>
+  (quotas ?? []).map((q) => (q.showWeeklyTrend === true ? `${q.label} (weekly trend)` : q.label)).join(', ') || 'none'
+// An omitted weekly trend preference means off, so `false` and no value are the same setting.
+const comparableQuota = ({ id: _id, showWeeklyTrend, ...rest }) => (showWeeklyTrend === true ? { ...rest, showWeeklyTrend } : rest)
 const fitText = (fits) => {
   const entries = Object.entries(fits ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))
   return entries.length ? entries.map(([task, level]) => `${task}: ${level}`).join(', ') : 'none set'
@@ -31,7 +34,7 @@ const RAW = {
   Flags: (p) => p.flags,
   Note: (p) => p.note ?? '',
   'Reset schedule': (p) => p.schedule,
-  Quotas: (p) => (p.quotas ?? []).map(({ id: _id, ...rest }) => rest),
+  Quotas: (p) => (p.quotas ?? []).map(comparableQuota),
   'Fit per task': (p) => p.fits,
   'Surplus use': (p) => p.surplus && { tool: p.surplus.tool },
 }

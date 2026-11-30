@@ -23,7 +23,6 @@ import { surplusProblems } from './providers/surplusProfile'
 import styles from './App.module.css'
 
 export default function App() {
-  const now = useNow()
   const catalogue = useCatalogue()
   const providers = catalogue.runtimeProviders
   const removed = catalogue.removedTombstones
@@ -42,6 +41,8 @@ export default function App() {
     getProviderHistory,
   } = useSharedQuotaState(providers, { catalogue: catalogue.catalogue, removed })
   const history = useReadingHistory(workspaceId)
+  // Refreshed when readings change too: one captured or synced since the last tick is not in the future.
+  const now = useNow({ refreshKey: history.readings })
 
   function updateQuota(providerId, key, value) {
     const stamp = new Date()
@@ -112,7 +113,7 @@ export default function App() {
           state={state}
           runs={surplus.runs}
           readings={history.workspace === (workspaceId || '') ? history.readings : undefined}
-          now={new Date()}
+          now={now}
           onUpdateQuota={updateQuota}
           onConfirmQuotas={confirmQuotas}
           onAdd={handleAddProvider}

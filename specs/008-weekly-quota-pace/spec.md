@@ -63,6 +63,9 @@ As a dashboard user, I want to see the recorded usage points and the reference l
 - A reading exactly at reset belongs to the new cycle. A new cycle without a reading has no verdict and still shows the even-pace reference when expanded.
 - If a historical week has no readings, exclude it. After its final reading, include it through exactly 48 elapsed hours, then exclude it.
 - A lower recorded usage value brings its week’s curve down. Compare remaining percentages after converting them to percent used.
+- Several readings of a quota can share a timestamp. A past week keeps the highest usage among them, and in the current cycle the highest one counts as the latest.
+- The card value and the latest history reading can differ, after a history correction or while shared records are arriving. The quota line then names the usage the verdict was computed from.
+- A difference outside the 10-point band that would round to 10 is shown with one decimal.
 - A clock change can produce a shorter or longer weekly cycle. Keep both boundaries aligned to the provider’s configured reset and compare corresponding fractions of each actual cycle.
 - Without a last reset date the setting can be saved for a weekly percentage quota, but the card cannot show a chart or verdict.
 

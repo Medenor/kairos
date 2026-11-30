@@ -60,3 +60,33 @@ test('independent readings and offline corrections survive reload and sync by wo
   assert.deepEqual(reloaded.getSnapshot().readings, [])
   connected.setWorkspace('')
 })
+
+test('the reading list keeps its identity until a reading changes, across incremental and full pulls', async () => {
+  const records = new Map()
+  const copy = (record) => JSON.parse(JSON.stringify(record))
+  const api = {
+    // Every pull returns fresh objects, as a decoded HTTP response does.
+    syncPull: async () => ({ items: [...records.values()].map(copy) }),
+    createRecord: async (workspace, record) => {
+      const saved = { ...record, workspace_id: workspace, id: record.logical_key, version: 1 }
+      records.set(saved.id, copy(saved))
+      return saved
+    },
+  }
+  const store = createReadingStore({ storage: null, api })
+  const first = { id: 'quota-reading:stable', providerId: 'p_demo', quotaId: 'q_demo', label: 'Usage', type: 'consumed_pct', currency: null, value: 12, readAt: '2026-11-26T13:00:00Z' }
+  store.setWorkspace('demo')
+  store.save([first])
+  await store.tick()
+  const settled = store.getSnapshot().readings
+  await store.tick()
+  await store.refresh()
+  assert.equal(store.getSnapshot().readings, settled)
+
+  records.get(first.id).payload.value = 13
+  await store.tick()
+  const changed = store.getSnapshot().readings
+  assert.notEqual(changed, settled)
+  assert.deepEqual(changed.map((reading) => reading.value), [13])
+  store.setWorkspace('')
+})

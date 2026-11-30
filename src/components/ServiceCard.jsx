@@ -12,7 +12,7 @@ import {
   quotaTimeKey,
 } from '../utils'
 import WeeklyQuotaPace from './WeeklyQuotaPace'
-import { weeklyPaces } from '../history/pace'
+import { USUAL_THRESHOLD_PTS, weeklyPaces } from '../history/pace'
 import { historyPeriods } from '../history/periods'
 import { formatQuotaAge } from '../surplus/quotaAge'
 import styles from './ServiceCard.module.css'
@@ -24,12 +24,34 @@ const isReading = (value) => typeof value === 'number' && Number.isFinite(value)
 
 const NO_READINGS = []
 
-function paceLabel(pace, now) {
+const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
+const twoDecimals = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
+
+// Only used outside the usual band: a difference that would round to the threshold gets a decimal,
+// never below the first one past it, so the number cannot read as "usual pace".
+function differenceText(differencePts) {
+  const size = Math.abs(differencePts)
+  const whole = Math.round(size)
+  if (whole > USUAL_THRESHOLD_PTS) return String(whole)
+  return oneDecimal.format(Math.max(USUAL_THRESHOLD_PTS + 0.1, size))
+}
+
+// The verdict and its age come from quota history, while the card shows the live value. A history
+// correction, or a sync that delivers one before the other, can make them differ: `basis` then names
+// the usage the verdict was computed from.
+function paceLabel(pace, quota, value, now) {
   const comparison = pace?.latestComparison
   if (!comparison || comparison.usualPct === null) return null
+  const latest = pace.currentPoints.at(-1)
   const verdict = comparison.status === 'usual-pace' ? 'Usual pace'
-    : `${Math.round(Math.abs(comparison.differencePts))} pts ${comparison.status === 'above-usual' ? 'above' : 'below'} usual`
-  return { verdict, age: formatQuotaAge(pace.currentPoints.at(-1).readAt, now) }
+    : `${differenceText(comparison.differencePts)} pts ${comparison.status === 'above-usual' ? 'above' : 'below'} usual`
+  const matches = isReading(value) && Math.abs(getConsumedPct(quota, value) - latest.usedPct) < 1e-9
+  const basis = matches ? '' : ` for the ${twoDecimals.format(latest.usedPct)}% used reading`
+  return { verdict, basis, age: formatQuotaAge(latest.readAt, now) }
+}
+
+function Verdict({ pace }) {
+  return <><strong>{pace.verdict}</strong>{`${pace.basis} · `}</>
 }
 
 const BALANCE_NOTE = { exhausted: 'exhausted', low: 'low', ok: 'above the low-balance level' }
@@ -71,7 +93,7 @@ function GlanceRow({ quota, value, stamp, now, pace, needsReset }) {
       </span>
       <Gauge quota={quota} reading={reading} />
       {age && (
-        <span className={styles.glanceAge}>{pace && <><strong>{pace.verdict}</strong>{' · '}</>}{age}</span>
+        <span className={styles.glanceAge}>{pace && <Verdict pace={pace} />}{age}</span>
       )}
       {needsReset && <span className={styles.glanceAge}>Set a last reset date to show weekly pace.</span>}
     </div>
@@ -135,7 +157,7 @@ function QuotaRow({ quota, value, onChange, stamp, now, pace }) {
           {reading.balanceState === 'ok' && `Above the low-balance level (${lowBalance}${quota.currency ? ` ${quota.currency}` : ''})`}
         </div>
       ) : <Gauge quota={quota} reading={{ ...reading, consumedPct: getConsumedPct(quota, value) }} />)}
-      {ageLabel && <div className={ageClass}>{pace && <><strong>{pace.verdict}</strong>{' · '}</>}{ageLabel}</div>}
+      {ageLabel && <div className={ageClass}>{pace && <Verdict pace={pace} />}{ageLabel}</div>}
     </div>
   )
 }
@@ -230,20 +252,6 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
   }), [resetDate, resetTime, resetTimeZone, nowMs, readings, trendQuotas])
   const needsReset = trendQuotas.size > 0 && !pace.size
 
-  const [primaryAction, ...otherActions] = actions
-  const renderAction = (action) => (
-    <button
-      key={action.label}
-      type="button"
-      className={styles.confirmBtn}
-      onClick={action.onClick}
-      disabled={action.disabled}
-      title={action.title}
-    >
-      {action.label}
-    </button>
-  )
-
   return (
     <details className={styles.card} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className={styles.summary}>
@@ -267,7 +275,7 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
         </div>
         <div className={styles.glance}>
           {svc.quotas.map((q) => (
-            <GlanceRow key={q.id} quota={q} value={quotaState[q.id]} stamp={quotaState[quotaTimeKey(q.id)]} now={now} pace={paceLabel(pace.get(q.id), now)} needsReset={needsReset && trendQuotas.has(q.id)} />
+            <GlanceRow key={q.id} quota={q} value={quotaState[q.id]} stamp={quotaState[quotaTimeKey(q.id)]} now={now} pace={paceLabel(pace.get(q.id), q, quotaState[q.id], now)} needsReset={needsReset && trendQuotas.has(q.id)} />
           ))}
         </div>
       </summary>
@@ -281,7 +289,7 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
               onChange={(val) => onUpdate(svc.id, q.id, val)}
               stamp={quotaState[quotaTimeKey(q.id)]}
               now={now}
-              pace={paceLabel(pace.get(q.id), now)}
+              pace={paceLabel(pace.get(q.id), q, quotaState[q.id], now)}
             />
             {open && pace.has(q.id) && <WeeklyQuotaPace label={q.label} pace={pace.get(q.id)} />}
           </div>
@@ -311,15 +319,20 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
         <div className={styles.footer}>
           {resetLabel(svc)}{svc.note ? ` · ${svc.note}` : ''}
         </div>
-        {primaryAction && (
+        {actions.length > 0 && (
           <div className={styles.actionRow}>
-            {renderAction(primaryAction)}
-            {!trendQuotas.size ? otherActions.map(renderAction) : otherActions.length > 0 && (
-              <details className={styles.moreActions}>
-                <summary>More actions</summary>
-                <div className={styles.actionRow}>{otherActions.map(renderAction)}</div>
-              </details>
-            )}
+            {actions.map((action) => (
+              <button
+                key={action.label}
+                type="button"
+                className={styles.confirmBtn}
+                onClick={action.onClick}
+                disabled={action.disabled}
+                title={action.title}
+              >
+                {action.label}
+              </button>
+            ))}
           </div>
         )}
         {svc.flags && svc.flags.length > 0 && (
