@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useSharedQuotaState } from './hooks/useSharedQuotaState'
 import { useCatalogue } from './hooks/useCatalogue'
+import { useReadingHistory } from './hooks/useReadingHistory'
+import { readingWrites } from './providers/stateEffects'
 import { useNow } from './hooks/useNow'
 import TaskPicker from './components/TaskPicker'
 import RecoBox from './components/RecoBox'
@@ -27,8 +29,8 @@ export default function App() {
   const removed = catalogue.removedTombstones
   const {
     state,
-    updateQuota,
-    confirmQuotas,
+    updateQuota: updateLiveQuota,
+    confirmQuotas: confirmLiveQuotas,
     applyStateEffects,
     resetAll,
     refreshSync,
@@ -39,6 +41,23 @@ export default function App() {
     refreshWeeklyHistory,
     getProviderHistory,
   } = useSharedQuotaState(providers, { catalogue: catalogue.catalogue, removed })
+  const history = useReadingHistory(workspaceId)
+
+  function updateQuota(providerId, key, value) {
+    const stamp = new Date()
+    history.capture(providers.find((provider) => provider.id === providerId), readingWrites(providerId, key, value, stamp))
+    updateLiveQuota(providerId, key, value, stamp)
+  }
+
+  function confirmQuotas(providerId) {
+    const provider = providers.find((item) => item.id === providerId)
+    const stamp = new Date()
+    if (provider) {
+      history.capture(provider, provider.quotas.flatMap(({ id }) => readingWrites(providerId, id, state[providerId]?.[id], stamp)))
+    }
+    confirmLiveQuotas(providerId, stamp)
+  }
+
   const [selectedTask, setSelectedTask] = useState(null)
   const surplus = useSurplusStore({ workspaceId, quotaState: state, services: providers, now })
   // Providers that keep surplus settings but whose profile no longer holds are shown as inactive, not erased.
@@ -49,14 +68,17 @@ export default function App() {
   // The catalogue persists state then definition; readings entered in a form are applied to the live
   // state right after, in the same event.
   function afterChange(result) {
-    if (result.ok && result.effects?.stateWrites?.length) applyStateEffects(result.effects)
+    if (result.ok && result.effects?.stateWrites?.length) {
+      history.capture(result.catalogue.providers[result.effects.providerId], result.effects.stateWrites)
+      applyStateEffects(result.effects)
+    }
     return result
   }
-  const handleAddProvider = (input) => afterChange(catalogue.addProvider(input, { state, now }))
-  const handleUpdateProvider = (id, input) => afterChange(catalogue.updateProvider(id, input, { state, now }))
-  const handleDuplicateProvider = (id) => afterChange(catalogue.duplicateProvider(id, { state, now }))
+  const handleAddProvider = (input) => afterChange(catalogue.addProvider(input, { state, now: new Date() }))
+  const handleUpdateProvider = (id, input) => afterChange(catalogue.updateProvider(id, input, { state, now: new Date() }))
+  const handleDuplicateProvider = (id) => afterChange(catalogue.duplicateProvider(id, { state, now: new Date() }))
   const handleDeleteProvider = (id) => {
-    const result = afterChange(catalogue.removeProvider(id, { state, now }))
+    const result = afterChange(catalogue.removeProvider(id, { state, now: new Date() }))
     // The deleted provider's surplus settings go with it (a run in progress is stopped by the runner).
     if (result.ok && surplus.policy.providers?.[id]) surplus.updatePolicy((cur) => pruneProvider(cur, id))
     return result
@@ -114,7 +136,13 @@ export default function App() {
           removedProviders={removed}
           catalogue={catalogue.catalogue}
           weeklyHistory={weeklyHistory}
-          onRefresh={refreshWeeklyHistory}
+          readingHistory={history}
+          state={state}
+          now={new Date()}
+          onRefresh={() => {
+            refreshWeeklyHistory()
+            history.refresh()
+          }}
           getProviderHistory={getProviderHistory}
         />
       </section>

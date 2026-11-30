@@ -62,6 +62,7 @@ function GlanceRow({ quota, value, stamp, now }) {
 }
 
 function QuotaRow({ quota, value, onChange, stamp, now }) {
+  const [draft, setDraft] = useState(null)
   const unread = !isReading(value)
   const cPct = unread ? 0 : getConsumedPct(quota, value)
   const reading = describeReading(quota, value)
@@ -73,6 +74,22 @@ function QuotaRow({ quota, value, onChange, stamp, now }) {
   const handleIncrement = (val) => {
     const next = value + val
     onChange(isCurrency ? Math.max(0, next) : Math.min(100, Math.max(0, next)))
+  }
+
+  // Save a completed entry so partial numbers and a cleared input never become readings.
+  const numberInput = {
+    value: draft ?? (unread ? '' : value),
+    onChange: (event) => setDraft(event.target.value),
+    onBlur: (event) => {
+      const input = event.currentTarget
+      if (draft !== null && input.validity.valid && Number.isFinite(input.valueAsNumber)) {
+        onChange(input.valueAsNumber)
+      }
+      setDraft(null)
+    },
+    onKeyDown: (event) => {
+      if (event.key === 'Enter') event.currentTarget.blur()
+    },
   }
 
   // No stored value yet (for instance a definition that arrived before its readings): never show
@@ -92,14 +109,10 @@ function QuotaRow({ quota, value, onChange, stamp, now }) {
               type="number"
               min={0}
               max={isCurrency ? undefined : 100}
-              step={isCurrency ? 0.5 : 1}
+              step="any"
               placeholder={isCurrency ? quota.currency || '' : '%'}
               aria-label={`First reading for ${quota.label}`}
-              onChange={(e) => {
-                if (e.target.value === '') return
-                const parsed = Number(e.target.value)
-                if (Number.isFinite(parsed)) onChange(parsed)
-              }}
+              {...numberInput}
             />
           </div>
         </div>
@@ -118,10 +131,9 @@ function QuotaRow({ quota, value, onChange, stamp, now }) {
               className={styles.numInput}
               type="number"
               min={0}
-              step={0.5}
-              value={value}
+              step="any"
               aria-label={`${quota.label} balance`}
-              onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
+              {...numberInput}
             />
             <button className={styles.stepBtn} onClick={() => handleIncrement(1)} aria-label={`Increase ${quota.label} by 1`}>+</button>
           </div>

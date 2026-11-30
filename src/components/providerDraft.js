@@ -20,6 +20,8 @@ export function emptyDraft() {
     note: '',
     scheduleType: 'weekly',
     cycleDays: '',
+    resetTime: '',
+    resetTimeZone: '',
     quotas: [emptyQuotaDraft()],
     fits: {},
     surplus: { tool: '', weeklyRef: '', sessionRef: '' },
@@ -47,7 +49,11 @@ export function draftToInput(draft) {
     color: draft.color.trim() === '' ? null : draft.color.trim(),
     flags: draft.flags.split(',').map((f) => f.trim()).filter(Boolean),
     note: draft.note,
-    schedule: draft.scheduleType === 'custom' ? { type: 'custom', cycleDays: toNumber(draft.cycleDays) } : { type: draft.scheduleType },
+    schedule: {
+      type: draft.scheduleType,
+      ...(draft.scheduleType === 'custom' ? { cycleDays: toNumber(draft.cycleDays) } : {}),
+      ...(draft.resetTime ? { resetTime: draft.resetTime, resetTimeZone: draft.resetTimeZone } : {}),
+    },
     quotas: draft.quotas.map((q) => ({
       ref: q.ref,
       ...(q.id ? { id: q.id } : {}),
@@ -78,6 +84,8 @@ export function draftFromProvider(provider, state = {}) {
     note: provider.note ?? '',
     scheduleType: provider.schedule.type,
     cycleDays: provider.schedule.type === 'custom' ? String(provider.schedule.cycleDays) : '',
+    resetTime: provider.schedule.resetTime ?? '',
+    resetTimeZone: provider.schedule.resetTimeZone ?? '',
     quotas: provider.quotas.map((q) => ({
       ref: q.id,
       id: q.id,

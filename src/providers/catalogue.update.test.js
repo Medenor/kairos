@@ -157,3 +157,19 @@ test('the input catalogue and state are never mutated', () => {
   update(ctx, { name: 'Changed', quotas: [...ctx.catalogue.providers[ctx.id].quotas, { label: 'E', type: 'consumed_pct', value: 1 }] })
   assert.equal(JSON.stringify([ctx.catalogue, ctx.state]), frozen)
 })
+
+test('changing the reset time or time zone confirms the recorded date and persists the corrected boundary', () => {
+  const ctx = setup()
+  const state = { ...ctx.state, [ctx.id]: { ...ctx.state[ctx.id], __last_reset_date: '2026-03-02' } }
+  const schedule = { type: 'weekly', resetTime: '16:00', resetTimeZone: 'Europe/Brussels' }
+  assert.deepEqual(update({ ...ctx, state }, { schedule }).needsConfirmation, {
+    kind: 'schedule', lastResetDate: '2026-03-02',
+  })
+  const corrected = update({ ...ctx, state }, { schedule, confirmSchedule: true, lastResetDate: '2026-03-01' })
+  assert.equal(corrected.ok, true)
+  assert.deepEqual(corrected.catalogue.providers[ctx.id].schedule, { ...schedule, cycleDays: 7 })
+  assert.equal(corrected.state[ctx.id].__last_reset_date, '2026-03-01')
+  assert.deepEqual(update({ ...ctx, state }, {
+    schedule: { ...schedule, resetTimeZone: 'Not/AZone' },
+  }).errors.map(({ path }) => path), ['schedule.resetTimeZone'])
+})

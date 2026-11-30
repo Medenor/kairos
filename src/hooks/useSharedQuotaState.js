@@ -388,8 +388,7 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
     }
   }, [workspaceId, bootstrapped, scheduleQuotaWrite])
 
-  const updateQuota = (serviceId, quotaId, value) => {
-    const now = new Date()
+  const updateQuota = useCallback((serviceId, quotaId, value, now = new Date()) => {
     setState((prev) => applyQuotaUpdate(prev, serviceId, quotaId, value, now))
     if (!workspaceId) return
 
@@ -398,13 +397,12 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
     if (!String(quotaId).startsWith('__')) {
       scheduleQuotaWrite(`${serviceId}:${quotaTimeKey(quotaId)}`, now.toISOString())
     }
-  }
+  }, [workspaceId, scheduleQuotaWrite])
 
   const confirmQuotas = useCallback(
-    (serviceId) => {
+    (serviceId, now = new Date()) => {
       const service = providers.find((item) => item.id === serviceId)
       if (!service) return
-      const now = new Date()
       setState((prev) => confirmQuotasState(prev, serviceId, now, providers))
       if (!workspaceId) return
 

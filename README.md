@@ -29,7 +29,7 @@ This tool tracks your quotas in one place and tells you which provider to use ri
   - `currency` — numeric balance in $ or € with a low-balance level
 - Task-based routing: select what you're doing, get a recommendation with its reasoning
 - Per-provider reset schedule (weekly, monthly, custom days or none) and reset date tracking with automatic `days until reset` / `overdue` status, used by the recommendations
-- Weekly history: one quota snapshot per calendar week (Monday start, local time), updated in place, 52 completed weeks retained. Missing weeks and providers show as explicit gaps, never as zero consumption. Removed providers stay reviewable
+- Quota history shows the highest observed usage and its timestamp per reset cycle, or per Monday-start calendar week for providers without a schedule. Missing readings show as **No data** and a recorded zero shows as **0% used**. Existing weekly snapshots remain available, including those for removed providers.
 - Works fully offline: state is persisted in `localStorage`
 - Optional shared backend for LAN-wide consistency across devices, one-click localStorage migration, backup and restore
 - "Clear readings" to forget all quota values (your providers are kept)
@@ -119,6 +119,10 @@ npm run build      # production bundle in dist/
 ## Declaring your providers
 
 Kairos ships no predefined provider: on first start the dashboard is empty. Use **Add provider** to declare each AI subscription or pay-as-you-go balance you use: a name, one to eight quotas (consumed %, remaining % or a currency balance), a reset schedule (weekly, monthly, a custom number of days, or none), an optional cost, colour, flags and note, and how well it fits each of the five task types. Everything can be edited, duplicated, reordered or deleted later; deleting keeps the weekly history, marked as removed.
+
+For reset-cycle history, set **Last reset date** on the provider card. Edit the provider to set an optional reset time and time zone (for example, `Europe/Brussels`). A date-only schedule resets at local midnight. History advances from the schedule even when Kairos is closed. Changing the reset date or schedule regroups the retained readings. Expand a cycle’s readings and choose **Correct** to change a historical value or observation time. Balance quotas show the lowest observed balance in each currency.
+
+Peaks are based on timestamped readings saved after this feature was introduced. Earlier data remains available under **Weekly snapshots**.
 
 The recommendation is computed only from what you declared (fit, quota pressure, reset timing) by the generic rules in `src/routing/`; there is nothing to edit in code to add a provider. Data from the previous fixed-provider version is left untouched and not shown.
 

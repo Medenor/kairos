@@ -169,6 +169,23 @@ export default function ProviderForm({ initial, mode = 'create', onSubmit, onCan
         )}
       </div>
 
+      {draft.scheduleType !== 'none' && (
+        <div className={styles.row}>
+          <Field id={id('reset-time')} label="Reset time (optional)" error={errors['schedule.resetTime']} hint="Leave blank to use local midnight.">
+            <input id={id('reset-time')} type="time" className={styles.inputShort} value={draft.resetTime}
+              aria-invalid={Boolean(errors['schedule.resetTime'])}
+              onChange={(e) => set({ resetTime: e.target.value })} />
+          </Field>
+          {draft.resetTime && (
+            <Field id={id('reset-zone')} label="Reset time zone (optional)" error={errors['schedule.resetTimeZone']} hint="Leave blank to use this device’s time zone.">
+              <input id={id('reset-zone')} className={styles.input} value={draft.resetTimeZone}
+                placeholder="Europe/Brussels" aria-invalid={Boolean(errors['schedule.resetTimeZone'])}
+                onChange={(e) => set({ resetTimeZone: e.target.value })} />
+            </Field>
+          )}
+        </div>
+      )}
+
       <fieldset className={styles.fieldset}>
         <legend className={styles.legend}>Quotas ({draft.quotas.length}/{LIMITS.QUOTAS_MAX})</legend>
         {errors.quotas && <span className={styles.error} role="alert">{errors.quotas}</span>}
@@ -299,7 +316,7 @@ export default function ProviderForm({ initial, mode = 'create', onSubmit, onCan
       {confirm && (
         <div className={styles.confirmBox} role="alertdialog" aria-label="Confirm schedule change">
           <p className={styles.notice}>
-            The reset schedule changed. The recorded last reset date is {confirm.lastResetDate}. Keep it, correct it or clear it, then confirm.
+            The reset schedule changed. The recorded last reset date is {confirm.lastResetDate}. Keep it, correct it or clear it, then confirm. History will regroup readings using the updated schedule.
           </p>
           <label className={styles.label} htmlFor={id('resetdate')}>Last reset date</label>
           <input id={id('resetdate')} type="date" className={styles.inputShort} value={confirm.date ?? ''}

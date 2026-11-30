@@ -1,3 +1,4 @@
+import { loadReadings } from '../history/readings.js'
 import { activeProviders } from '../providers/runtime.js'
 import { ORDER_KEY, providerKey } from '../providers/records.js'
 import { loadCatalogue } from '../providers/storage.js'
@@ -117,6 +118,19 @@ export function exportLocalStateForMigration(workspaceId) {
       workspaceId
     )
   )
+
+  if (workspaceId) {
+    const readings = new Map()
+    for (const { workspace, reading } of loadReadings(localStorage)) {
+      if (workspace === workspaceId || (!workspace && !readings.has(reading.id))) readings.set(reading.id, reading)
+    }
+    records.push(...[...readings.values()].map((payload) => ({
+      logical_key: payload.id,
+      record_type: 'snapshot',
+      payload,
+      source_fingerprint: JSON.stringify(payload),
+    })))
+  }
 
   return {
     source_device_id: `${navigator.platform || 'browser'}-${navigator.language || 'en'}`,
