@@ -3,6 +3,8 @@ import { historyPeriods } from '../history/periods.js'
 import { RESET_DATE_KEY } from '../utils.js'
 import styles from './WeeklyHistoryPanel.module.css'
 
+const PAGE_SIZE = 53
+
 function formatValue(reading) {
   const amount = reading.type === 'remaining_pct' ? 100 - reading.value : reading.value
   const formatted = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(amount)
@@ -80,32 +82,43 @@ function PeriodReadings({ period, formatter, onCorrect }) {
 }
 
 export default function QuotaPeriodHistory({ provider, readings, state, now, onCorrect }) {
+  const [page, setPage] = useState(0)
   const schedule = {
     cycleDays: provider?.resetCycleDays,
     resetDate: state?.[RESET_DATE_KEY],
     resetTime: provider?.resetTime,
     resetTimeZone: provider?.resetTimeZone,
-    now,
-    readings,
   }
-  const scheduledPeriods = historyPeriods(schedule)
-  const cycleDays = scheduledPeriods.length && schedule.cycleDays
-  const periods = scheduledPeriods.length ? scheduledPeriods : historyPeriods({ now, readings })
+  const options = { now, readings, offset: page * PAGE_SIZE, limit: PAGE_SIZE + 1 }
+  const currentCycle = historyPeriods({ ...schedule, now, readings: [], limit: 1 })[0]
+  const cycleDays = currentCycle && schedule.cycleDays
+  const results = historyPeriods(cycleDays ? { ...options, ...schedule } : options)
+  const periods = results.slice(0, PAGE_SIZE)
 
   const formatter = new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: periods[0].timeZone,
+    dateStyle: 'medium', timeStyle: 'short', timeZone: currentCycle?.timeZone,
   })
-  const zoneLabel = periods[0].timeZone ?? formatter.resolvedOptions().timeZone
+  const zoneLabel = currentCycle?.timeZone ?? formatter.resolvedOptions().timeZone
   const quotas = new Map(readings.map((reading) => [reading.quotaId, reading.label]))
   for (const quota of provider?.quotas ?? []) quotas.set(quota.id, quota.label)
 
   return (
     <>
-      {!scheduledPeriods.length && (
+      {schedule.cycleDays && !currentCycle && (
         <p className={styles.summary}>Showing calendar weeks until you set the provider’s last reset date.</p>
       )}
       <p className={styles.summary}>{zoneLabel}</p>
-      <div className={styles.tableWrap}>
+      {(page > 0 || results.length > PAGE_SIZE) && (
+        <nav aria-label="History pages" className={styles.historyPagination}>
+          <button type="button" className={styles.button} disabled={page === 0}
+            onClick={() => setPage(page - 1)}>Newer</button>
+          <span className={styles.summary} aria-live="polite">Page {page + 1}</span>
+          <button type="button" className={styles.button} disabled={results.length <= PAGE_SIZE}
+            onClick={() => setPage(page + 1)}>Older</button>
+        </nav>
+      )}
+      {periods.length === 0 && <p className={styles.emptyState}>No periods on this page.</p>}
+      {periods.length > 0 && <div className={styles.tableWrap}>
         <table className={`${styles.table} ${styles.periodTable}`}>
           <thead>
             <tr>
@@ -146,7 +159,7 @@ export default function QuotaPeriodHistory({ provider, readings, state, now, onC
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
     </>
   )
 }

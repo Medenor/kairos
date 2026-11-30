@@ -10,6 +10,7 @@ import {
   getStatusBadge,
   quotaTimeKey,
 } from '../utils'
+import { historyPeriods } from '../history/periods'
 import { formatQuotaAge } from '../surplus/quotaAge'
 import styles from './ServiceCard.module.css'
 
@@ -192,15 +193,26 @@ export function costLabel(svc) {
 function ResetTrackingRow({ svc, quotaState, onUpdate, now }) {
   const rawResetDate = quotaState[RESET_DATE_KEY]
   const lastResetDate = typeof rawResetDate === 'string' && rawResetDate ? rawResetDate : null
+  const timedCycle = svc.resetTime && historyPeriods({
+    resetDate: lastResetDate, cycleDays: svc.resetCycleDays,
+    resetTime: svc.resetTime, resetTimeZone: svc.resetTimeZone,
+    now, readings: [], limit: 1,
+  })[0]
   const resetInfo = getResetInfo(lastResetDate, svc.resetCycleDays, now)
+  const resetFormatter = timedCycle && new Intl.DateTimeFormat(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    timeZoneName: 'short', timeZone: timedCycle.timeZone,
+  })
 
   return (
     <div className={styles.resetBlock}>
       <div className={styles.resetHeader}>
         <span className={styles.resetLabel}>Last reset date</span>
-        <span className={`${styles.resetState} ${styles[`resetState_${resetInfo.state}`] || ''}`}>
-          {resetInfo.label}
-        </span>
+        {!timedCycle && (
+          <span className={`${styles.resetState} ${styles[`resetState_${resetInfo.state}`] || ''}`}>
+            {resetInfo.label}
+          </span>
+        )}
       </div>
       <div className={styles.resetControls}>
         <input
@@ -220,7 +232,9 @@ function ResetTrackingRow({ svc, quotaState, onUpdate, now }) {
           Clear
         </button>
       </div>
-      {resetInfo.nextResetDate && <div className={styles.resetMeta}>Next reset: {resetInfo.nextResetDate}</div>}
+      {timedCycle ? (
+        <div className={styles.resetMeta}>Next reset <time dateTime={timedCycle.end}>{resetFormatter.format(new Date(timedCycle.end))}</time></div>
+      ) : resetInfo.nextResetDate && <div className={styles.resetMeta}>Next reset: {resetInfo.nextResetDate}</div>}
     </div>
   )
 }

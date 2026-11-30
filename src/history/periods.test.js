@@ -67,3 +67,15 @@ test('a lower reading within the same cycle leaves the previous peak intact', ()
     [[5, saturday.readAt]], [[88, thursday.readAt]],
   ])
 })
+
+test('older pages retain daily readings for correction beyond the latest 53 periods', () => {
+  const old = reading('old', 82, '2026-09-29T10:00:00Z')
+  const options = { readings: [old], now, resetDate: '2026-11-28', cycleDays: 1, resetTime: '12:00', resetTimeZone: 'UTC' }
+  const latest = historyPeriods(options)
+  const older = historyPeriods({ ...options, offset: 53 })
+  assert.equal(latest.length, 53)
+  assert.equal(older[0].end, latest.at(-1).start)
+  assert.equal(older[0].current, false)
+  assert.deepEqual(older.flatMap((period) => period.readings), [old])
+  assert.equal(older.find((period) => period.readings.length).peaks[0].amount, 82)
+})

@@ -252,3 +252,16 @@
     gap: 10px;
   }
 }
+
+.historyPagination {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.historyPagination .button:disabled {
+  color: var(--color-text-secondary);
+  opacity: 0.65;
+  cursor: default;
+}

@@ -46,7 +46,7 @@ function createClock(time, zone) {
   return { dayOf: (ms) => Math.floor(wallTime(ms) / DAY), boundary, timeZone }
 }
 
-export function historyPeriods({ resetDate, cycleDays, resetTime, resetTimeZone, now, readings, limit = 53 }) {
+export function historyPeriods({ resetDate, cycleDays, resetTime, resetTimeZone, now, readings, limit = 53, offset = 0 }) {
   const calendar = !cycleDays
   const anchorDate = calendar ? '1970-01-05' : resetDate
   const anchor = Date.parse(`${anchorDate}T00:00:00Z`)
@@ -77,9 +77,9 @@ export function historyPeriods({ resetDate, cycleDays, resetTime, resetTimeZone,
     byPeriod.get(index).push(reading)
   }
 
-  const count = Math.min(limit, current - earliest + 1)
-  return Array.from({ length: count }, (_, offset) => {
-    const index = current - offset
+  const count = Math.min(limit, current - earliest + 1 - offset)
+  return Array.from({ length: count }, (_, position) => {
+    const index = current - offset - position
     const observed = (byPeriod.get(index) ?? []).sort((a, b) => a.readAt.localeCompare(b.readAt) || a.id.localeCompare(b.id))
     const peaks = new Map()
     for (const reading of observed) {
@@ -95,7 +95,7 @@ export function historyPeriods({ resetDate, cycleDays, resetTime, resetTimeZone,
       start: new Date(boundary(index)).toISOString(),
       end: new Date(boundary(index + 1)).toISOString(),
       timeZone: clock.timeZone,
-      current: offset === 0,
+      current: index === current,
       readings: observed,
       peaks: [...peaks.values()],
     }

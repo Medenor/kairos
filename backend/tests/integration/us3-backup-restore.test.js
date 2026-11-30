@@ -108,3 +108,70 @@ test('us3: a restore reaches the device that made the undone change (versions go
     await tctx.stop()
   }
 })
+
+test('restored quota readings replace an acknowledged browser cache and preserve an offline reading', async () => {
+  const { createReadingStore } = await import('../../../src/history/readingStore.js')
+  const { historyPeriods } = await import('../../../src/history/periods.js')
+  const tctx = await startTestApp()
+  const workspace = tctx.workspaceId
+  try {
+    const token = await tctx.login()
+    const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+    const base = `${tctx.baseUrl}/api/v1/workspaces/${workspace}`
+    const request = async (path, { method = 'GET', body } = {}) => {
+      const response = await fetch(base + path, { method, headers, body: JSON.stringify(body) })
+      assert.ok(response.ok, `${method} ${path}: ${response.status}`)
+      return response.json()
+    }
+    const api = {
+      syncPull: (_, cursor) => request(cursor ? `/sync/pull?cursor=${encodeURIComponent(cursor)}` : '/sync/pull'),
+      createRecord: (_, body) => request('/records', { method: 'POST', body }),
+      updateRecord: (_, id, body) => request(`/records/${id}`, { method: 'PUT', body }),
+    }
+    const disk = new Map()
+    const storage = { getItem: (key) => disk.get(key), setItem: (key, value) => disk.set(key, value), removeItem: (key) => disk.delete(key) }
+    const browser = createReadingStore({ storage, api })
+    browser.setWorkspace(workspace)
+    await browser.tick()
+
+    const thursday = {
+      id: 'quota-reading:thursday', providerId: 'p_sample', quotaId: 'q_sample', label: 'Weekly',
+      type: 'consumed_pct', value: 88, readAt: '2026-11-26T13:00:00Z',
+    }
+    const saturday = { ...thursday, id: 'quota-reading:saturday', value: 5, readAt: '2026-11-28T13:00:00Z' }
+    const pending = { ...saturday, id: 'quota-reading:offline', value: 3 }
+    browser.save([thursday])
+    await browser.flush()
+    const backup = await request('/backups', { method: 'POST' })
+    browser.save([saturday])
+    await browser.flush()
+    browser.save([pending])
+    browser.setWorkspace('')
+
+    await request(`/backups/${backup.id}/restore`, { method: 'POST' })
+    assert.deepEqual((await request('/records')).items.map((item) => item.logical_key), [thursday.id])
+
+    const reopened = createReadingStore({ storage, api })
+    reopened.setWorkspace(workspace)
+    await reopened.tick()
+    assert.deepEqual(reopened.getSnapshot().readings.map(({ id }) => id).sort(), [pending.id, thursday.id])
+
+    // Move Thursday's reading from before the Friday reset to after it.
+    const moved = '2026-11-27T16:00:00.000Z'
+    assert.equal(reopened.correct(thursday.id, 88, moved), true)
+    await reopened.flush()
+    const secondDevice = createReadingStore({ storage: null, api })
+    secondDevice.setWorkspace(workspace)
+    await secondDevice.tick()
+    const readings = secondDevice.getSnapshot().readings
+    assert.equal(readings.find(({ id }) => id === thursday.id).readAt, moved)
+    const periods = historyPeriods({
+      readings, resetDate: '2026-11-20', resetTime: '16:00', resetTimeZone: 'Europe/Brussels',
+      cycleDays: 7, now: new Date('2026-11-28T18:00:00Z'),
+    })
+    assert.equal(periods[0].peaks[0].amount, 88)
+    assert.deepEqual(periods[1].peaks, [])
+  } finally {
+    await tctx.stop()
+  }
+})

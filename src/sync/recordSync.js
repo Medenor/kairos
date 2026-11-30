@@ -18,6 +18,7 @@
 //   holdPulled(item, dirtyEntry)           true: hold it (its record is still indexed); 'skip': ignore it entirely
 //                                          (not indexed either, so a pending local push still meets a 409)
 //   remoteDeletedKeys(oldIndex, items)     keys that vanished in a full pull
+//   reconcileCachedOnFirstPull             true if the domain can reconcile persisted rows before indexing
 //   dropRemoteDeleted(state, keys)         state without those records
 //   onNotFound(key)                        optional, true when a 404 on update was handled
 //   onConflict(key, local, server)         async; returns { done: true } or { payload } to retry with
@@ -214,7 +215,7 @@ export function createRecordSync({
       for (const item of held) index[item.logical_key] = item
       next = domain.withIndex(next, index)
     }
-    if (full && indexReady) {
+    if (full && (indexReady || domain.reconcileCachedOnFirstPull)) {
       const gone = domain.remoteDeletedKeys(oldIndex, items).filter((key) => dirty.get(key)?.op !== 'delete')
       if (gone.length) {
         next = domain.dropRemoteDeleted(next, gone)

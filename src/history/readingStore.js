@@ -74,9 +74,12 @@ export function createReadingStore({ storage, api }) {
         acknowledge()
         persist()
       },
-      remoteDeletedKeys: (oldIndex, items) => {
+      reconcileCachedOnFirstPull: true,
+      remoteDeletedKeys: (_oldIndex, items) => {
         const present = new Set(items.filter(isOwn).map((item) => item.logical_key))
-        return Object.keys(oldIndex).filter((key) => !present.has(key) && !getRow(key)?.pending)
+        return [...rows.values()]
+          .filter((row) => row.workspace === workspace && !row.pending && !present.has(row.reading.id))
+          .map((row) => row.reading.id)
       },
       dropRemoteDeleted(state, keys) {
         const next = { ...state }

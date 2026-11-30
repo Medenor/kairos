@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Quota history retains individual timestamped readings and shows the peak per automatic reset cycle or calendar week. Optional reset time and time zone, reading corrections, and reset-date corrections recalculate peaks from the retained history.
+- Quota history retains individual timestamped readings and shows the peak per automatic reset cycle or calendar week. Optional reset time and time zone, reading corrections, and reset-date corrections recalculate peaks from the retained history. Use the history pages to review and correct older readings.
 
 - Provider management: add (name, cost, colour, flags, note, reset schedule, quotas with their own type, fit per task, optional surplus profile), edit, duplicate, reorder and delete with a confirmation that says what is removed and kept. Invalid input is refused next to the field and nothing is half-created.
 - Providers sync in shared mode as `provider:{id}` records (a tombstone on deletion) plus `catalogue-order`, with conflict handling (keep theirs or reapply mine), backup and restore, and the local export; no backend change.
