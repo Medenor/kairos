@@ -434,3 +434,42 @@
   border-radius: var(--radius-md);
   color: var(--color-text-secondary);
 }
+
+.glanceAge strong,
+.quotaAge strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.resetHint {
+  margin: 0 0 12px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.resetHint a {
+  color: var(--color-text);
+  text-underline-offset: 2px;
+}
+
+.resetHint a:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+@media (max-width: 360px) {
+  .identity {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 6px;
+    min-width: 0;
+  }
+
+  .name {
+    overflow-wrap: anywhere;
+  }
+
+  .meta {
+    grid-column: 2;
+  }
+}

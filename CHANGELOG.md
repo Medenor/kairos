@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Weekly percentage quotas can opt in to a pace verdict with reading age and an expanded chart comparing recorded usage, usual usage and even pace. The details compare the latest reading and usual usage in percent used, explain where the usual line ends, and guide users to set a missing reset date. Interpolated differences of exactly 10 points show usual pace, and the chart describes the even-pace endpoints even when there are no readings. The verdict names the reading’s usage when it differs from the card value, chart times use the provider’s reset time zone, and shared-mode conflicts mark the quotas with a weekly trend.
+
 - Quota history retains individual timestamped readings and shows the peak per automatic reset cycle or calendar week. Optional reset time and time zone, reading corrections, and reset-date corrections recalculate peaks from the retained history. Use the history pages to review and correct older readings.
 
 - Provider management: add (name, cost, colour, flags, note, reset schedule, quotas with their own type, fit per task, optional surplus profile), edit, duplicate, reorder and delete with a confirmation that says what is removed and kept. Invalid input is refused next to the field and nothing is half-created.

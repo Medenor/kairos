@@ -12,9 +12,18 @@ export function createReadingStore({ storage, api }) {
   let missingCorrection = false
   const listeners = new Set()
 
+  // Every poll publishes: the list keeps its identity while its readings are unchanged, so the clock
+  // and the pace comparisons that depend on it are not recomputed for nothing.
+  function currentReadings() {
+    const next = [...rows.values()].filter((row) => row.workspace === workspace).map((row) => row.reading)
+    const previous = snapshot?.readings
+    return previous?.length === next.length && next.every((reading, i) => reading === previous[i]) ? previous : next
+  }
+
   function publish() {
     snapshot = {
-      readings: [...rows.values()].filter((row) => row.workspace === workspace).map((row) => row.reading),
+      workspace,
+      readings: currentReadings(),
       ...sync.getStatus(),
       storageOk,
       missingCorrection,
@@ -73,7 +82,9 @@ export function createReadingStore({ storage, api }) {
       applyRecords(state, items) {
         const next = { ...state }
         for (const item of items.filter(isOwn)) {
-          rows.set(rowKey(workspace, item.logical_key), { workspace, reading: item.payload, pending: false })
+          const known = getRow(item.logical_key)?.reading
+          const reading = JSON.stringify(known) === JSON.stringify(item.payload) ? known : item.payload
+          rows.set(rowKey(workspace, item.logical_key), { workspace, reading, pending: false })
           next[item.logical_key] = item
         }
         return next

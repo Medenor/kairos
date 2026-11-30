@@ -71,3 +71,16 @@ test('the backend import mapper accepts the provider and order records unchanged
   assert.deepEqual(mapped.errors, [])
   assert.ok(mapped.records.some((r) => r.logicalKey === `provider:${WEEKLY_ID}` && r.recordType === 'routing_config'))
 })
+
+test('local export and import preserve explicit trend settings per quota', () => {
+  const catalogue = sampleCatalogue()
+  const weekly = catalogue.providers[WEEKLY_ID]
+  weekly.quotas[0].showWeeklyTrend = true
+  weekly.quotas[1].showWeeklyTrend = false
+  const { records } = exported({ catalogue })
+  const key = `provider:${WEEKLY_ID}`
+  assert.deepEqual(records.find((record) => record.logical_key === key).payload, weekly)
+  const mapped = mapLocalStorageImport({ records })
+  assert.deepEqual(mapped.errors, [])
+  assert.deepEqual(mapped.records.find((record) => record.logicalKey === key).payload, weekly)
+})

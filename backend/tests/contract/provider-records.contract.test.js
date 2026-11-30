@@ -33,6 +33,8 @@ test('contract: provider and order records support create, versioned update, 409
   try {
     const api = client(tctx, await tctx.login())
     const provider = sampleWeekly()
+    provider.quotas[0].showWeeklyTrend = true
+    provider.quotas[1].showWeeklyTrend = false
 
     const created = await api.create('routing_config', providerKey(WEEKLY_ID), provider)
     assert.equal(created.status, 201)

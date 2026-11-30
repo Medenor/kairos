@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addProvider } from './catalogue.js'
+import { addProvider, updateProvider } from './catalogue.js'
 import { commitCreation } from './commit.js'
 import { emptyCatalogue } from './records.js'
 import { loadCatalogue, saveCatalogue } from './storage.js'
@@ -25,8 +25,11 @@ function addThree() {
   const newId = sequentialIds()
   let catalogue = emptyCatalogue()
   let state = {}
+  const weekly = sampleInput({ name: 'Weekly' })
+  weekly.quotas[0].showWeeklyTrend = true
+  weekly.quotas[1].showWeeklyTrend = false
   const inputs = [
-    sampleInput({ name: 'Weekly' }),
+    weekly,
     sampleInput({ name: 'Monthly', schedule: { type: 'monthly' }, quotas: [{ label: 'Monthly quota', type: 'consumed_pct', value: 20 }], surplus: null }),
     sampleInput({ name: 'Pay as you go', cost: null, schedule: { type: 'none' }, quotas: [{ label: 'Balance', type: 'currency', currency: '$', value: 10 }], surplus: null }),
   ]
@@ -45,7 +48,10 @@ test('three providers of different kinds survive a reload with equal definitions
   const fresh = loadCatalogue(memoryStorage(Object.fromEntries(storage.data)))
   assert.deepEqual(fresh.providers, catalogue.providers)
   assert.deepEqual(fresh.order, catalogue.order)
-  assert.equal(toRuntimeServices(fresh).length, 3)
+  const services = toRuntimeServices(fresh)
+  assert.equal(services.length, 3)
+  assert.deepEqual(services[0].quotas.map((quota) => quota.showWeeklyTrend), [true, false])
+  assert.equal(services[1].quotas[0].showWeeklyTrend, undefined)
 })
 
 test('a catalogue loaded from empty storage has no provider (FR-001), even next to legacy data', () => {
@@ -84,4 +90,26 @@ test('a state write failure stops before the definition is written', () => {
   const out = commitCreation({ stateStorage, catalogueStorage, result: { catalogue, state } })
   assert.deepEqual(out, { ok: false, stateSaved: false, catalogueSaved: false })
   assert.equal(catalogueStorage.data.size, 0)
+})
+
+test('trend preference stays dormant through schedule and type changes without stamping preference edits', () => {
+  const { catalogue, state } = addThree()
+  const id = catalogue.order[0]
+  const [weekly, session] = catalogue.providers[id].quotas
+  const edited = updateProvider({
+    catalogue, state, id, now: NOW,
+    patch: { quotas: [{ ...weekly, showWeeklyTrend: false }, session] },
+  })
+  assert.equal(edited.ok, true)
+  assert.deepEqual(edited.effects.stateWrites, [])
+  assert.equal(edited.catalogue.providers[id].quotas[0].showWeeklyTrend, false)
+  const ineligible = updateProvider({
+    catalogue, state, id, now: NOW,
+    patch: {
+      schedule: { type: 'monthly' }, surplus: null,
+      quotas: [{ id: weekly.id, label: weekly.label, type: 'currency', currency: '€', value: 5 }, session],
+    },
+  })
+  assert.equal(ineligible.ok, true)
+  assert.equal(ineligible.catalogue.providers[id].quotas[0].showWeeklyTrend, true)
 })

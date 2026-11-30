@@ -43,6 +43,7 @@ export function toRuntimeService(provider) {
       lowBalance: q.lowBalance ?? null,
       gates: q.gates ? [...q.gates] : null,
       subnote: q.subnote ?? null,
+      ...(q.showWeeklyTrend === undefined ? {} : { showWeeklyTrend: q.showWeeklyTrend }),
     })),
     fits: { ...(provider.fits ?? {}) },
     surplus: eligible

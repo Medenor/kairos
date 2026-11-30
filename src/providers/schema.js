@@ -79,6 +79,9 @@ function validateQuota(quota, index, { taskIds, requireValues }, errors) {
     errors.push({ path: `${p}.label`, message: `Label must be 1 to ${LIMITS.LABEL_MAX} characters.` })
   }
   if (!QUOTA_TYPES.includes(quota.type)) errors.push({ path: `${p}.type`, message: 'Choose consumed %, remaining % or currency balance.' })
+  if (quota.showWeeklyTrend !== undefined && typeof quota.showWeeklyTrend !== 'boolean') {
+    errors.push({ path: `${p}.showWeeklyTrend`, message: 'Weekly trend preference must be true or false.' })
+  }
   if (quota.type === 'currency') {
     if (!isString(quota.currency) || quota.currency.length < 1 || quota.currency.length > LIMITS.CURRENCY_MAX) {
       errors.push({ path: `${p}.currency`, message: `Currency symbol must be 1 to ${LIMITS.CURRENCY_MAX} characters.` })

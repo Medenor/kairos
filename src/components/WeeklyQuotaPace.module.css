@@ -1,0 +1,215 @@
+.pace {
+  margin: 8px 0 16px;
+  border-top: 1px solid var(--color-border);
+  padding-top: 8px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.pace h3 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pace p {
+  margin: 4px 0 8px;
+}
+
+.plot {
+  display: block;
+  width: 100%;
+  max-width: 400px;
+  overflow: visible;
+}
+
+.plot text {
+  font-size: 16px;
+  fill: currentColor;
+}
+
+.grid, .even, .usual {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.grid {
+  stroke: var(--color-border-md);
+}
+
+.even {
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1 4;
+}
+
+.usual {
+  stroke: var(--color-text);
+  stroke-width: 2;
+}
+
+.reading {
+  fill: var(--color-text);
+  stroke: var(--color-bg);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend li::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+}
+
+.legend .readingKey::before {
+  width: 7px;
+  height: 7px;
+  margin-inline: 3.5px;
+  border-radius: 50%;
+  background: var(--color-text);
+}
+
+.usualKey::before {
+  border-top: 2px solid var(--color-text);
+}
+
+.evenKey::before {
+  border-top: 2px dotted currentColor;
+}
+
+.data summary {
+  cursor: pointer;
+  width: fit-content;
+  padding-block: 9px;
+  touch-action: manipulation;
+}
+
+.data summary:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
+.table {
+  margin-block: 8px;
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.table caption, .table th, .table td {
+  text-align: start;
+  padding: 4px;
+}
+
+.table caption, .table th {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.table td {
+  border-top: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.table time {
+  display: block;
+}
+
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.evidence {
+  align-self: center;
+}
+
+.evidence p {
+  max-width: 38ch;
+}
+
+.comparison {
+  color: var(--color-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.visual {
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.pace .axisLabel {
+  margin: 0;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.latest {
+  fill: var(--color-bg);
+  stroke: var(--color-text);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.legend .latestKey::before {
+  box-sizing: border-box;
+  width: 9px;
+  height: 9px;
+  margin-inline: 2.5px;
+  border: 2px solid var(--color-text);
+  border-radius: 50%;
+}
+
+.table td:not(:first-child),
+.table th:nth-child(2) {
+  white-space: nowrap;
+}
+
+@container (max-width: 280px) {
+  .plot text {
+    font-size: 18px;
+  }
+}
+
+@media (min-width: 680px) {
+  .overview {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    column-gap: 20px;
+  }
+
+  .visual {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .evidence {
+    grid-column: 2;
+  }
+}
+
+@media (max-width: 360px) {
+  .table th,
+  .table td {
+    padding-inline: 2px;
+  }
+}
