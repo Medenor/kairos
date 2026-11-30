@@ -2,6 +2,8 @@ import { quotaTimeKey } from '../utils.js'
 
 export const READING_PREFIX = 'quota-reading:'
 export const READINGS_STORAGE_KEY = 'kairos:quota-readings'
+export const PENDING_CREATE = 'create'
+export const PENDING_CORRECTION = 'correction'
 
 export function validReading(reading) {
   return Boolean(reading &&
@@ -32,7 +34,14 @@ export function readingsFromWrites(provider, writes) {
 export function loadReadings(storage) {
   try {
     const rows = JSON.parse(storage?.getItem(READINGS_STORAGE_KEY) ?? '[]')
-    return Array.isArray(rows) ? rows.filter((row) => typeof row?.workspace === 'string' && validReading(row.reading)) : []
+    if (!Array.isArray(rows)) return []
+    return rows.filter((row) => typeof row?.workspace === 'string' && validReading(row.reading)).map((row) => {
+      // Preview builds used a boolean. Only unscoped rows are known to have never synced.
+      const pending = row.pending === true
+        ? (row.workspace ? PENDING_CORRECTION : PENDING_CREATE)
+        : row.pending
+      return { ...row, pending }
+    })
   } catch {
     return []
   }

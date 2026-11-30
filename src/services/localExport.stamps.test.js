@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mapLocalStorageImport } from '../../backend/src/services/localstorage-import-mapper.js'
 import { RESET_DATE_KEY } from '../utils.js'
+import { READINGS_STORAGE_KEY } from '../history/readings.js'
 import { exportLocalStateForMigration } from './localExport.js'
 import { PROVIDERS_STORAGE_KEY } from '../providers/storage.js'
 import { sampleCatalogue, sampleServices, WEEKLY_ID, WEEKLY_Q_SESSION, WEEKLY_Q_WEEK } from '../providers/fixtures/sampleProviders.js'
@@ -11,8 +12,9 @@ const STORAGE_KEY = 'kairos-ai-quota-router:state'
 const STAMP = '2026-11-02T08:00:00.000Z'
 const SERVICES = sampleServices()
 
-function withBrowserStubs(stored, fn, { catalogue = sampleCatalogue() } = {}) {
+function withBrowserStubs(stored, fn, { catalogue = sampleCatalogue(), readings = null } = {}) {
   const store = new Map()
+  if (readings) store.set(READINGS_STORAGE_KEY, JSON.stringify(readings))
   if (stored) store.set(STORAGE_KEY, JSON.stringify(stored))
   if (catalogue) store.set(PROVIDERS_STORAGE_KEY, JSON.stringify({ schemaVersion: 1, providers: catalogue.providers, order: catalogue.order }))
   const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
@@ -84,4 +86,19 @@ test('the backend import mapper accepts the stamp logical keys unchanged', () =>
   const mapped = records.find((record) => record.logicalKey === `${WEEKLY_ID}:__ts_${WEEKLY_Q_WEEK}`)
   assert.equal(mapped.recordType, 'quota_state')
   assert.deepEqual(mapped.payload, { value: STAMP })
+})
+
+test('migration exports new readings without turning pending corrections into inserts', () => {
+  const reading = { id: 'quota-reading:new', providerId: WEEKLY_ID, quotaId: WEEKLY_Q_WEEK, label: 'Weekly', type: 'consumed_pct', value: 10, readAt: STAMP }
+  const readings = [
+    { workspace: 'ws-1', reading, pending: 'create' },
+    { workspace: 'ws-1', reading: { ...reading, id: 'quota-reading:corrected' }, pending: 'correction' },
+    { workspace: 'ws-1', reading: { ...reading, id: 'quota-reading:legacy-shared' }, pending: true },
+    { workspace: '', reading: { ...reading, id: 'quota-reading:legacy-local' }, pending: true },
+  ]
+  const payload = withBrowserStubs(null, () => exportLocalStateForMigration('ws-1'), { readings })
+  assert.deepEqual(
+    payload.records.filter(({ logical_key }) => logical_key.startsWith('quota-reading:')).map(({ logical_key }) => logical_key),
+    ['quota-reading:new', 'quota-reading:legacy-local'],
+  )
 })

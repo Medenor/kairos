@@ -1,4 +1,4 @@
-import { loadReadings } from '../history/readings.js'
+import { loadReadings, PENDING_CORRECTION } from '../history/readings.js'
 import { activeProviders } from '../providers/runtime.js'
 import { ORDER_KEY, providerKey } from '../providers/records.js'
 import { loadCatalogue } from '../providers/storage.js'
@@ -121,7 +121,9 @@ export function exportLocalStateForMigration(workspaceId) {
 
   if (workspaceId) {
     const readings = new Map()
-    for (const { workspace, reading } of loadReadings(localStorage)) {
+    for (const { workspace, reading, pending } of loadReadings(localStorage)) {
+      // Migration can insert missing records. Pending corrections belong to sync's update path.
+      if (pending === PENDING_CORRECTION) continue
       if (workspace === workspaceId || (!workspace && !readings.has(reading.id))) readings.set(reading.id, reading)
     }
     records.push(...[...readings.values()].map((payload) => ({

@@ -1,5 +1,5 @@
 import { createRecordSync } from '../sync/recordSync.js'
-import { loadReadings, READINGS_STORAGE_KEY, validReading } from './readings.js'
+import { loadReadings, PENDING_CORRECTION, PENDING_CREATE, READINGS_STORAGE_KEY, validReading } from './readings.js'
 
 export function createReadingStore({ storage, api }) {
   let workspace = ''
@@ -9,6 +9,7 @@ export function createReadingStore({ storage, api }) {
   let index = {}
   let snapshot
   let storageOk = true
+  let missingCorrection = false
   const listeners = new Set()
 
   function publish() {
@@ -16,6 +17,7 @@ export function createReadingStore({ storage, api }) {
       readings: [...rows.values()].filter((row) => row.workspace === workspace).map((row) => row.reading),
       ...sync.getStatus(),
       storageOk,
+      missingCorrection,
     }
     for (const listener of listeners) listener()
   }
@@ -36,11 +38,18 @@ export function createReadingStore({ storage, api }) {
 
   function acknowledge() {
     for (const [key, row] of rows) {
-      if (row.workspace === workspace && row.pending &&
-          JSON.stringify(row.reading) === JSON.stringify(index[row.reading.id]?.payload)) {
-        rows.set(key, { ...row, pending: false })
-      }
+      if (row.workspace !== workspace || !row.pending) continue
+      const remote = index[row.reading.id]
+      if (!remote) continue
+      // A local edit may have landed while the first create was in flight.
+      const pending = JSON.stringify(row.reading) === JSON.stringify(remote.payload) ? false : PENDING_CORRECTION
+      rows.set(key, { ...row, pending })
     }
+  }
+
+  function forgetReading(key) {
+    if (getRow(key)?.pending === PENDING_CORRECTION) missingCorrection = true
+    rows.delete(rowKey(workspace, key))
   }
 
   const sync = createRecordSync({
@@ -60,7 +69,7 @@ export function createReadingStore({ storage, api }) {
       payloadFor: (_state, key) => getRow(key)?.reading ?? null,
       unsyncedLocalKeys: () => [...rows.values()]
         .filter((row) => row.workspace === workspace && row.pending).map((row) => row.reading.id),
-      holdPulled: (item) => isOwn(item) && getRow(item.logical_key)?.pending === true,
+      holdPulled: (item) => isOwn(item) && Boolean(getRow(item.logical_key)?.pending),
       applyRecords(state, items) {
         const next = { ...state }
         for (const item of items.filter(isOwn)) {
@@ -78,25 +87,31 @@ export function createReadingStore({ storage, api }) {
       remoteDeletedKeys: (_oldIndex, items) => {
         const present = new Set(items.filter(isOwn).map((item) => item.logical_key))
         return [...rows.values()]
-          .filter((row) => row.workspace === workspace && !row.pending && !present.has(row.reading.id))
+          .filter((row) => row.workspace === workspace && row.pending !== PENDING_CREATE && !present.has(row.reading.id))
           .map((row) => row.reading.id)
       },
       dropRemoteDeleted(state, keys) {
         const next = { ...state }
         for (const key of keys) {
-          rows.delete(rowKey(workspace, key))
+          forgetReading(key)
           delete next[key]
         }
         return next
+      },
+      onNotFound(key) {
+        forgetReading(key)
+        delete index[key]
+        persist()
+        return true
       },
       onConflict: (_key, local, server) => JSON.stringify(local) === JSON.stringify(server.payload) ? { done: true } : { payload: local },
       onChange: publish,
     },
   })
 
-  function save(readings) {
+  function save(readings, pending = PENDING_CREATE) {
     if (!readings.length || !readings.every(validReading)) return false
-    for (const reading of readings) rows.set(rowKey(workspace, reading.id), { workspace, reading, pending: true })
+    for (const reading of readings) rows.set(rowKey(workspace, reading.id), { workspace, reading, pending })
     persist()
     sync.track(readings.map(({ id }) => ({ logicalKey: id, op: 'upsert' })))
     return true
@@ -119,13 +134,19 @@ export function createReadingStore({ storage, api }) {
         }
       }
       workspace = id
+      missingCorrection = false
       sync.setWorkspace(id)
     },
     save,
     correct(id, value, readAt) {
       const row = getRow(id)
-      if (!row || row.workspace !== workspace) return false
-      return save([{ ...row.reading, value, readAt }])
+      if (!row) {
+        missingCorrection = true
+        publish()
+        return false
+      }
+      const pending = row.pending === PENDING_CREATE ? PENDING_CREATE : PENDING_CORRECTION
+      return save([{ ...row.reading, value, readAt }], pending)
     },
     refresh: () => sync.refresh({ full: true }),
     tick: sync.tick,

@@ -192,8 +192,14 @@ export function createRecordSync({
     const outcome = await domain.onConflict(key, local, server)
     if (outcome?.done || ws !== workspaceId) return
 
-    const saved = await api.updateRecord(ws, server.id, { expected_version: server.version, payload: outcome?.payload ?? local })
-    if (ws === workspaceId) setIndexEntry(key, saved)
+    try {
+      const saved = await api.updateRecord(ws, server.id, { expected_version: server.version, payload: outcome?.payload ?? local })
+      if (ws === workspaceId) setIndexEntry(key, saved)
+    } catch (retryError) {
+      if (ws !== workspaceId) return
+      if (isNotFound(retryError) && domain.onNotFound?.(key)) return
+      throw retryError
+    }
   }
 
   // --- pull ---------------------------------------------------------------------------------

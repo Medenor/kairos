@@ -109,27 +109,33 @@ test('us3: a restore reaches the device that made the undone change (versions go
   }
 })
 
+async function readingWorkspace(tctx) {
+  const workspace = tctx.workspaceId
+  const token = await tctx.login()
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+  const base = `${tctx.baseUrl}/api/v1/workspaces/${workspace}`
+  const request = async (path, { method = 'GET', body } = {}) => {
+    const response = await fetch(base + path, { method, headers, body: JSON.stringify(body) })
+    const data = await response.json()
+    if (!response.ok) throw Object.assign(new Error(data.error?.message), { status: response.status, details: data.error?.details })
+    return data
+  }
+  const api = {
+    syncPull: (_, cursor) => request(cursor ? `/sync/pull?cursor=${encodeURIComponent(cursor)}` : '/sync/pull'),
+    createRecord: (_, body) => request('/records', { method: 'POST', body }),
+    updateRecord: (_, id, body) => request(`/records/${id}`, { method: 'PUT', body }),
+  }
+  const disk = new Map()
+  const storage = { getItem: (key) => disk.get(key), setItem: (key, value) => disk.set(key, value), removeItem: (key) => disk.delete(key) }
+  return { workspace, request, api, storage }
+}
+
 test('restored quota readings replace an acknowledged browser cache and preserve an offline reading', async () => {
   const { createReadingStore } = await import('../../../src/history/readingStore.js')
   const { historyPeriods } = await import('../../../src/history/periods.js')
   const tctx = await startTestApp()
-  const workspace = tctx.workspaceId
   try {
-    const token = await tctx.login()
-    const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
-    const base = `${tctx.baseUrl}/api/v1/workspaces/${workspace}`
-    const request = async (path, { method = 'GET', body } = {}) => {
-      const response = await fetch(base + path, { method, headers, body: JSON.stringify(body) })
-      assert.ok(response.ok, `${method} ${path}: ${response.status}`)
-      return response.json()
-    }
-    const api = {
-      syncPull: (_, cursor) => request(cursor ? `/sync/pull?cursor=${encodeURIComponent(cursor)}` : '/sync/pull'),
-      createRecord: (_, body) => request('/records', { method: 'POST', body }),
-      updateRecord: (_, id, body) => request(`/records/${id}`, { method: 'PUT', body }),
-    }
-    const disk = new Map()
-    const storage = { getItem: (key) => disk.get(key), setItem: (key, value) => disk.set(key, value), removeItem: (key) => disk.delete(key) }
+    const { workspace, request, api, storage } = await readingWorkspace(tctx)
     const browser = createReadingStore({ storage, api })
     browser.setWorkspace(workspace)
     await browser.tick()
@@ -175,3 +181,61 @@ test('restored quota readings replace an acknowledged browser cache and preserve
     await tctx.stop()
   }
 })
+
+for (const timing of ['while connected', 'after reopen', 'during conflict retry']) {
+  test(`a missing correction target leaves the sync queue ${timing}`, async () => {
+    const { createReadingStore } = await import('../../../src/history/readingStore.js')
+    const tctx = await startTestApp()
+    let browser
+    try {
+      const { workspace, request, api, storage } = await readingWorkspace(tctx)
+      const backup = await request('/backups', { method: 'POST' })
+      const restore = () => request(`/backups/${backup.id}/restore`, { method: 'POST' })
+      browser = createReadingStore({ storage, api })
+      browser.setWorkspace(workspace)
+      await browser.tick()
+
+      const removed = {
+        id: 'quota-reading:removed', providerId: 'p_sample', quotaId: 'q_sample', label: 'Weekly',
+        type: 'consumed_pct', value: 88, readAt: '2026-11-26T13:00:00Z',
+      }
+      assert.equal(browser.save([removed]), true)
+      await browser.flush()
+      let attempts = 0
+      if (timing === 'during conflict retry') {
+        const { items: [record] } = await request('/records')
+        const update = api.updateRecord
+        await update(workspace, record.id, { expected_version: record.version, payload: { ...removed, value: 89 } })
+        api.updateRecord = async (...args) => {
+          if (++attempts === 2) await restore()
+          return update(...args)
+        }
+      } else {
+        await restore()
+        assert.deepEqual((await request('/records')).items, [])
+      }
+
+      assert.equal(browser.correct(removed.id, 91, removed.readAt), true)
+      const fresh = { ...removed, id: 'quota-reading:new', value: 5 }
+      assert.equal(browser.save([fresh]), true)
+      assert.equal(browser.correct(fresh.id, 6, fresh.readAt), true)
+      if (timing === 'after reopen') {
+        browser.setWorkspace('')
+        browser = createReadingStore({ storage, api })
+        browser.setWorkspace(workspace)
+      }
+      await browser.refresh()
+      await browser.refresh()
+
+      const rows = (await request('/records')).items
+      assert.deepEqual(rows.map(({ payload }) => payload), [{ ...fresh, value: 6 }])
+      assert.deepEqual(browser.getSnapshot().readings, [{ ...fresh, value: 6 }])
+      assert.equal(browser.getSnapshot().syncStatus, 'ready')
+      assert.equal(browser.getSnapshot().missingCorrection, true)
+      if (timing === 'during conflict retry') assert.equal(attempts, 2)
+    } finally {
+      browser?.setWorkspace('')
+      await tctx.stop()
+    }
+  })
+}

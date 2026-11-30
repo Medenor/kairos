@@ -224,6 +224,11 @@ export default function WeeklyHistoryPanel({
           Data from the previous version of Kairos (fixed providers). It is read-only and kept as recorded.
         </p>
       ) : null}
+      {readingHistory?.missingCorrection && (
+        <p className={styles.archivedNotice} role="status">
+          The correction wasn’t saved because the original reading is no longer in this workspace.
+        </p>
+      )}
       {showPeriods && (
         <>
           {!readingHistory.storageOk && <p className={styles.message} role="alert">This device could not save quota history locally.</p>}
