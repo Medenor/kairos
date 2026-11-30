@@ -33,6 +33,8 @@ export function toRuntimeService(provider) {
     note: provider.note ?? '',
     resetType: type,
     resetCycleDays: type === 'none' ? null : provider.schedule.cycleDays,
+    ...(provider.schedule?.resetTime ? { resetTime: provider.schedule.resetTime } : {}),
+    ...(provider.schedule?.resetTimeZone ? { resetTimeZone: provider.schedule.resetTimeZone } : {}),
     quotas: (provider.quotas ?? []).map((q) => ({
       id: q.id,
       label: q.label,

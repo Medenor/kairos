@@ -108,3 +108,134 @@ test('us3: a restore reaches the device that made the undone change (versions go
     await tctx.stop()
   }
 })
+
+async function readingWorkspace(tctx) {
+  const workspace = tctx.workspaceId
+  const token = await tctx.login()
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+  const base = `${tctx.baseUrl}/api/v1/workspaces/${workspace}`
+  const request = async (path, { method = 'GET', body } = {}) => {
+    const response = await fetch(base + path, { method, headers, body: JSON.stringify(body) })
+    const data = await response.json()
+    if (!response.ok) throw Object.assign(new Error(data.error?.message), { status: response.status, details: data.error?.details })
+    return data
+  }
+  const api = {
+    syncPull: (_, cursor) => request(cursor ? `/sync/pull?cursor=${encodeURIComponent(cursor)}` : '/sync/pull'),
+    createRecord: (_, body) => request('/records', { method: 'POST', body }),
+    updateRecord: (_, id, body) => request(`/records/${id}`, { method: 'PUT', body }),
+  }
+  const disk = new Map()
+  const storage = { getItem: (key) => disk.get(key), setItem: (key, value) => disk.set(key, value), removeItem: (key) => disk.delete(key) }
+  return { workspace, request, api, storage }
+}
+
+test('restored quota readings replace an acknowledged browser cache and preserve an offline reading', async () => {
+  const { createReadingStore } = await import('../../../src/history/readingStore.js')
+  const { historyPeriods } = await import('../../../src/history/periods.js')
+  const tctx = await startTestApp()
+  try {
+    const { workspace, request, api, storage } = await readingWorkspace(tctx)
+    const browser = createReadingStore({ storage, api })
+    browser.setWorkspace(workspace)
+    await browser.tick()
+
+    const thursday = {
+      id: 'quota-reading:thursday', providerId: 'p_sample', quotaId: 'q_sample', label: 'Weekly',
+      type: 'consumed_pct', value: 88, readAt: '2026-11-26T13:00:00Z',
+    }
+    const saturday = { ...thursday, id: 'quota-reading:saturday', value: 5, readAt: '2026-11-28T13:00:00Z' }
+    const pending = { ...saturday, id: 'quota-reading:offline', value: 3 }
+    browser.save([thursday])
+    await browser.flush()
+    const backup = await request('/backups', { method: 'POST' })
+    browser.save([saturday])
+    await browser.flush()
+    browser.save([pending])
+    browser.setWorkspace('')
+
+    await request(`/backups/${backup.id}/restore`, { method: 'POST' })
+    assert.deepEqual((await request('/records')).items.map((item) => item.logical_key), [thursday.id])
+
+    const reopened = createReadingStore({ storage, api })
+    reopened.setWorkspace(workspace)
+    await reopened.tick()
+    assert.deepEqual(reopened.getSnapshot().readings.map(({ id }) => id).sort(), [pending.id, thursday.id])
+
+    // Move Thursday's reading from before the Friday reset to after it.
+    const moved = '2026-11-27T16:00:00.000Z'
+    assert.equal(reopened.correct(thursday.id, 88, moved), true)
+    await reopened.flush()
+    const secondDevice = createReadingStore({ storage: null, api })
+    secondDevice.setWorkspace(workspace)
+    await secondDevice.tick()
+    const readings = secondDevice.getSnapshot().readings
+    assert.equal(readings.find(({ id }) => id === thursday.id).readAt, moved)
+    const periods = historyPeriods({
+      readings, resetDate: '2026-11-20', resetTime: '16:00', resetTimeZone: 'Europe/Brussels',
+      cycleDays: 7, now: new Date('2026-11-28T18:00:00Z'),
+    })
+    assert.equal(periods[0].peaks[0].amount, 88)
+    assert.deepEqual(periods[1].peaks, [])
+  } finally {
+    await tctx.stop()
+  }
+})
+
+for (const timing of ['while connected', 'after reopen', 'during conflict retry']) {
+  test(`a missing correction target leaves the sync queue ${timing}`, async () => {
+    const { createReadingStore } = await import('../../../src/history/readingStore.js')
+    const tctx = await startTestApp()
+    let browser
+    try {
+      const { workspace, request, api, storage } = await readingWorkspace(tctx)
+      const backup = await request('/backups', { method: 'POST' })
+      const restore = () => request(`/backups/${backup.id}/restore`, { method: 'POST' })
+      browser = createReadingStore({ storage, api })
+      browser.setWorkspace(workspace)
+      await browser.tick()
+
+      const removed = {
+        id: 'quota-reading:removed', providerId: 'p_sample', quotaId: 'q_sample', label: 'Weekly',
+        type: 'consumed_pct', value: 88, readAt: '2026-11-26T13:00:00Z',
+      }
+      assert.equal(browser.save([removed]), true)
+      await browser.flush()
+      let attempts = 0
+      if (timing === 'during conflict retry') {
+        const { items: [record] } = await request('/records')
+        const update = api.updateRecord
+        await update(workspace, record.id, { expected_version: record.version, payload: { ...removed, value: 89 } })
+        api.updateRecord = async (...args) => {
+          if (++attempts === 2) await restore()
+          return update(...args)
+        }
+      } else {
+        await restore()
+        assert.deepEqual((await request('/records')).items, [])
+      }
+
+      assert.equal(browser.correct(removed.id, 91, removed.readAt), true)
+      const fresh = { ...removed, id: 'quota-reading:new', value: 5 }
+      assert.equal(browser.save([fresh]), true)
+      assert.equal(browser.correct(fresh.id, 6, fresh.readAt), true)
+      if (timing === 'after reopen') {
+        browser.setWorkspace('')
+        browser = createReadingStore({ storage, api })
+        browser.setWorkspace(workspace)
+      }
+      await browser.refresh()
+      await browser.refresh()
+
+      const rows = (await request('/records')).items
+      assert.deepEqual(rows.map(({ payload }) => payload), [{ ...fresh, value: 6 }])
+      assert.deepEqual(browser.getSnapshot().readings, [{ ...fresh, value: 6 }])
+      assert.equal(browser.getSnapshot().syncStatus, 'ready')
+      assert.equal(browser.getSnapshot().missingCorrection, true)
+      if (timing === 'during conflict retry') assert.equal(attempts, 2)
+    } finally {
+      browser?.setWorkspace('')
+      await tctx.stop()
+    }
+  })
+}

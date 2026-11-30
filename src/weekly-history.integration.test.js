@@ -152,3 +152,30 @@ test('rendering history does not mutate the history it receives (FR-010)', () =>
 
   assert.equal(JSON.stringify(history), before)
 })
+
+test('reset history renders a completed cycle’s peak and observation time alongside zero and missing readings', () => {
+  const provider = {
+    id: 'p_demo', name: 'Demo', resetCycleDays: 7, resetTime: '16:00', resetTimeZone: 'Europe/Brussels',
+    quotas: [{ id: 'q_demo', label: 'Usage' }, { id: 'q_other', label: 'Other usage' }],
+  }
+  const first = { id: 'a', providerId: provider.id, quotaId: 'q_demo', type: 'consumed_pct', label: 'Usage', value: 88, readAt: '2026-11-26T13:00:00Z' }
+  const markup = render({
+    providers: [provider],
+    selectedProviderId: provider.id,
+    now: new Date('2026-11-28T18:00:00Z'),
+    state: { [provider.id]: { __last_reset_date: '2026-11-20' } },
+    readingHistory: {
+      storageOk: true,
+      readings: [first, { ...first, id: 'b', value: 5, readAt: '2026-11-28T13:00:00Z' },
+        { ...first, id: 'c', quotaId: 'q_other', label: 'Other usage', value: 0 }],
+      correct: () => true,
+    },
+  })
+  assert.match(markup, /Reset-cycle history/)
+  assert.match(markup, /88% used/)
+  assert.match(markup, /5% used/)
+  assert.match(markup, /0% used/)
+  assert.match(markup, /dateTime="2026-11-26T13:00:00Z"/i)
+  assert.match(markup, /No data/)
+  assert.match(markup, /Save correction|Correct/)
+})

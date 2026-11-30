@@ -5,6 +5,14 @@
 **Status**: Draft  
 **Input**: User description: "Weekly history — save a quota state snapshot per week to identify consumption patterns over time"
 
+## Reset-cycle history extension
+
+Issue #9 adds timestamped quota readings alongside the weekly snapshots described below. The default history uses the provider’s reset date and recurring schedule, or Monday-start calendar weeks for providers without a schedule. Reset cycles are start-inclusive and end-exclusive. Date-only schedules use device-local midnight. Timed schedules use the configured time zone when present. The existing monthly option remains a 30-day cycle.
+
+For each quota and period, show the highest percentage used and its observation time. Currency quotas show the lowest observed balance for each currency. Gaps display **No data** and recorded zero utilization displays **0% used**. Correcting a recorded value or its timestamp, or correcting the schedule’s reset date, regroups and recalculates history from the retained readings. This runs from timestamps and the schedule, including when the app was closed at reset. History pages contain up to 53 periods and navigation reaches all retained observations. On a full sync, cached readings absent from the workspace are removed. A pending correction to a removed reading is dropped with a notice and sync continues with new local readings.
+
+Constitution alignment: observed peaks improve quota visibility. Grouping is deterministic and observation times make the result explainable. Regression coverage includes the 88% → 5% case, absent versus zero data, time zones, and correction. Readings are stored locally by default and use the existing shared workspace API when available. No runtime dependencies are added.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Preserve Weekly Quota State (Priority: P1)

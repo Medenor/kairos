@@ -27,9 +27,15 @@ function freshId(kind, newId, taken, isValid) {
 
 export function normalizeSchedule(schedule) {
   const type = schedule?.type
-  if (type === 'weekly' || type === 'monthly') return { type, cycleDays: CYCLE_DAYS[type] }
   if (type === 'none') return { type, cycleDays: null }
-  return { type, cycleDays: schedule?.cycleDays }
+  const cycleDays = CYCLE_DAYS[type] ?? schedule?.cycleDays
+  const resetTime = typeof schedule?.resetTime === 'string' ? schedule.resetTime.trim() : schedule?.resetTime
+  const resetTimeZone = typeof schedule?.resetTimeZone === 'string' ? schedule.resetTimeZone.trim() : schedule?.resetTimeZone
+  return {
+    type, cycleDays,
+    ...(resetTime ? { resetTime } : {}),
+    ...(resetTimeZone ? { resetTimeZone } : {}),
+  }
 }
 
 // Trim and default form input into the shape validateProvider and the stored record share.
@@ -129,7 +135,9 @@ export function addProvider({ catalogue, state, input, now, newId = defaultNewId
 const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 
 function scheduleChanged(before, after) {
-  return before.type !== after.type || (before.cycleDays ?? null) !== (after.cycleDays ?? null)
+  return before.type !== after.type || (before.cycleDays ?? null) !== (after.cycleDays ?? null) ||
+    (before.resetTime ?? '') !== (after.resetTime ?? '') ||
+    (before.resetTimeZone ?? '') !== (after.resetTimeZone ?? '')
 }
 
 /**

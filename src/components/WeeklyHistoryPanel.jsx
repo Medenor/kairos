@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { deriveProviderHistorySeries } from '../utils.js'
+import QuotaPeriodHistory from './QuotaPeriodHistory.jsx'
 import styles from './WeeklyHistoryPanel.module.css'
 
 const STATUS_LABELS = {
@@ -103,6 +104,9 @@ export default function WeeklyHistoryPanel({
   removedProviders = [],
   catalogue = null,
   weeklyHistory = [],
+  readingHistory = null,
+  state = {},
+  now = new Date(),
   selectedProviderId: controlledSelectedServiceId,
   onSelectProvider,
   onRefresh,
@@ -160,13 +164,37 @@ export default function WeeklyHistoryPanel({
     setInternalSelectedServiceId(nextServiceId)
   }
 
+  const provider = providers.find((item) => item.id === selectedOption?.id)
+  const readings = readingHistory?.readings.filter((item) => item.providerId === selectedOption?.id) ?? []
+  const showPeriods = Boolean(readingHistory && (provider || readings.length))
+  const historyLabel = provider?.resetCycleDays ? 'Reset-cycle history' : 'Calendar history'
+  const snapshots = !series.entries.length ? (
+    <p className={styles.emptyState}>No weekly snapshots recorded yet.</p>
+  ) : (
+    <div className={styles.tableWrap}>
+      <table className={styles.table}>
+        <thead>
+          <tr>
+            <th scope="col">Week</th>
+            <th scope="col">Status</th>
+            <th scope="col">Provider values</th>
+          </tr>
+        </thead>
+        <tbody>
+          {series.entries.map((entry) => (
+            <HistoryRow key={`${entry.weekKey}-${entry.status}`} entry={entry} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+
   return (
-    <section className={styles.panel} aria-label="Weekly history">
+    <section className={styles.panel} aria-label={showPeriods ? historyLabel : 'Weekly history'}>
       <div className={styles.header}>
         <div className={styles.headingBlock}>
-          <div className={styles.kicker}>Weekly history</div>
-          <h2 className={styles.title}>{selectedOption?.label || series.displayName}</h2>
-          <p className={styles.summary}>{getHistorySummary(series)}</p>
+          <h2 className={styles.title}>{showPeriods ? historyLabel : selectedOption?.label || 'Weekly history'}</h2>
+          {!showPeriods && <p className={styles.summary}>{getHistorySummary(series)}</p>}
         </div>
         <div className={styles.controls}>
           <label className={styles.control}>
@@ -188,7 +216,7 @@ export default function WeeklyHistoryPanel({
       </div>
       {selectedOption?.kind === 'removed' ? (
         <p className={styles.archivedNotice}>
-          This provider was removed. Its history is preserved from the snapshots recorded while it existed.
+          This provider was removed. You can still review its recorded history.
         </p>
       ) : null}
       {selectedOption?.kind === 'legacy' ? (
@@ -196,26 +224,34 @@ export default function WeeklyHistoryPanel({
           Data from the previous version of Kairos (fixed providers). It is read-only and kept as recorded.
         </p>
       ) : null}
-      {!series.entries.length ? (
-        <p className={styles.emptyState}>No weekly snapshots recorded yet.</p>
-      ) : (
-        <div className={styles.tableWrap}>
-          <table className={styles.table}>
-            <thead>
-              <tr>
-                <th scope="col">Week</th>
-                <th scope="col">Status</th>
-                <th scope="col">Provider values</th>
-              </tr>
-            </thead>
-            <tbody>
-              {series.entries.map((entry) => (
-                <HistoryRow key={`${entry.weekKey}-${entry.status}`} entry={entry} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+      {readingHistory?.missingCorrection && (
+        <p className={styles.archivedNotice} role="status">
+          The correction wasn’t saved because the original reading is no longer in this workspace.
+        </p>
       )}
+      {showPeriods && (
+        <>
+          {!readingHistory.storageOk && <p className={styles.message} role="alert">This device could not save quota history locally.</p>}
+          {['offline', 'error', 'conflict'].includes(readingHistory.syncStatus) && (
+            <p className={styles.message} role="status">Quota history sync: {readingHistory.syncMessage}</p>
+          )}
+          <QuotaPeriodHistory
+            key={selectedOption?.id}
+            provider={provider}
+            readings={readings}
+            state={state[selectedOption?.id]}
+            now={now}
+            onCorrect={readingHistory.correct}
+          />
+          {series.entries.length > 0 && (
+            <details className={styles.readings}>
+              <summary>Weekly snapshots</summary>
+              {snapshots}
+            </details>
+          )}
+        </>
+      )}
+      {!showPeriods && snapshots}
     </section>
   )
 }

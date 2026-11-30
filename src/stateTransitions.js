@@ -2,6 +2,7 @@
 // Keeping them outside the hooks lets scenario tests exercise load, update, reset
 // and server-sync behavior in plain Node without a DOM renderer.
 export { applyProviderStateEffects } from './providers/stateEffects.js'
+import { READING_PREFIX } from './history/readings.js'
 import {
   RESET_DATE_KEY,
   quotaTimeKey,
@@ -80,7 +81,7 @@ export function applyQuotaRecord(prev, record) {
 // workspace wins over the payload so history stays scoped to the workspace it
 // was stored in, even if the payload was authored under another id.
 export function applySnapshotRecord(history, record, { now = new Date() } = {}) {
-  if (record?.record_type !== 'snapshot' || !record?.payload) return history
+  if (record?.record_type !== 'snapshot' || !record?.payload || record.logical_key?.startsWith(READING_PREFIX)) return history
   const workspaceId = record.workspace_id || record.payload.workspaceId
   const payload = workspaceId ? { ...record.payload, workspaceId } : record.payload
   return retainWeeklySnapshots(upsertCurrentWeekSnapshot(history, payload), { now })
@@ -97,7 +98,7 @@ export function applyServerRecords(base, items = [], { now = new Date() } = {}) 
     if (item.record_type === 'quota_state') {
       state = applyQuotaRecord(state, item)
       recordIndex[item.logical_key] = item
-    } else if (item.record_type === 'snapshot') {
+    } else if (item.record_type === 'snapshot' && !item.logical_key?.startsWith(READING_PREFIX)) {
       weeklyHistory = applySnapshotRecord(weeklyHistory, item, { now })
       historyIndex[item.logical_key] = item
     }

@@ -2,6 +2,7 @@
 // storage, no mutation. Every rule lives here so the form, the reducers and the shared-record
 // validator all enforce the same limits.
 import { TASKS } from '../data/tasks.js'
+import { isResetTime, isTimeZone } from '../history/periods.js'
 import { normalizeName } from './tiebreak.js'
 
 export const PROVIDER_SCHEMA_VERSION = 1
@@ -52,7 +53,13 @@ function validateSchedule(schedule, errors) {
   if (!isObject(schedule) || !SCHEDULE_TYPES.includes(schedule.type)) {
     return errors.push({ path: 'schedule', message: 'Choose weekly, monthly, custom or none.' })
   }
-  const { type, cycleDays } = schedule
+  const { type, cycleDays, resetTime, resetTimeZone } = schedule
+  if (!missing(resetTime) && !isResetTime(resetTime)) {
+    errors.push({ path: 'schedule.resetTime', message: 'Enter a reset time in hours and minutes.' })
+  }
+  if (!missing(resetTimeZone) && (!isResetTime(resetTime) || !isTimeZone(resetTimeZone))) {
+    errors.push({ path: 'schedule.resetTimeZone', message: 'Enter a reset time and a time zone such as Europe/Brussels.' })
+  }
   if (type === 'custom') {
     if (!Number.isInteger(cycleDays) || cycleDays < 1 || cycleDays > LIMITS.CUSTOM_CYCLE_MAX) {
       errors.push({ path: 'schedule.cycleDays', message: `Cycle must be a whole number of days from 1 to ${LIMITS.CUSTOM_CYCLE_MAX}.` })
