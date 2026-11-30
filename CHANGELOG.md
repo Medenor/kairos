@@ -7,9 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [UNRELEASED]
 
+- Enter quota values directly; each completed edit records one reading, with validation for percentages and balances.
+
 ### Changed
 
-- Dashboard hierarchy: the task picker and the recommendation come first, then the providers. A provider is a collapsible card: collapsed it is a glance (status and one read-only line per quota), opened it holds the steppers, "Still current", reset tracking and actions. A card with an unread quota starts opened.
+- Dashboard hierarchy: the task picker and the recommendation come first, then the providers. A provider is a collapsible card: collapsed it is a glance (status and one read-only line per quota), opened it holds the quota inputs, "Still current", reset tracking and actions. A card with an unread quota starts opened.
 - Readings state their direction ("62% used", "18% left") and gauges always draw the share used. A currency balance is shown as an amount and a state, with no invented percentage; the recommendation reason says "Credit above its low-balance level" instead of "20% consumed".
 - Surplus settings, migration and backups sit in one closed "Automation and data" disclosure. Run results appear only once a run or cycle exists, migration and backups only with a shared workspace, and "Stop all automatic runs" only when a run is possible.
 - Status badges, the selected task tile and primary actions use colour tokens with dark-mode values: the selected tile and badges are readable in dark mode, and the green action button reaches 5.3:1 (it was 3.4:1). Text is at least 12px, native controls follow the colour scheme, and focus is one visible 2px ring.

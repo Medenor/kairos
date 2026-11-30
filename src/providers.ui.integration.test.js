@@ -68,6 +68,15 @@ test('declared providers are shown as cards with Edit, Duplicate, Move and Delet
   assert.doesNotMatch(markup, /Claude|ChatGPT|Copilot|OpenRouter|Kilocode/)
 })
 
+test('quota cards show named decimal inputs with units and no step buttons', () => {
+  const markup = manager()
+  assert.match(markup, /inputMode="decimal"/)
+  assert.match(markup, /aria-label="[^"]*, % used"/)
+  assert.match(markup, /aria-label="[^"]*, [^"%]+"/)
+  assert.match(markup, /Still current/)
+  assert.doesNotMatch(markup, /aria-label="(?:Increase|Decrease) /)
+})
+
 test('a quota with no stored value shows "No reading yet", never undefined or NaN', () => {
   const markup = manager({ state: { [WEEKLY_ID]: {} } })
   assert.match(markup, /No reading yet/)
