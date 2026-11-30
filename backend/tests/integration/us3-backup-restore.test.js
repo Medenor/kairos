@@ -59,7 +59,10 @@ test('us3: provider definitions, readings and the weekly snapshot are backed up 
       assert.equal(response.status, 201, logical_key)
     }
     const providerId = 'p_backupaaaaaa'
-    const definition = { schemaVersion: 1, id: providerId, status: 'active', name: 'Backed up', quotas: [{ id: 'q_weekly22', label: 'Weekly', type: 'consumed_pct' }] }
+    const definition = { schemaVersion: 1, id: providerId, status: 'active', name: 'Backed up', quotas: [
+      { id: 'q_weekly22', label: 'Weekly', type: 'consumed_pct', showWeeklyTrend: true },
+      { id: 'q_session2', label: 'Session', type: 'remaining_pct', showWeeklyTrend: false },
+    ] }
     await create('routing_config', `provider:${providerId}`, definition)
     await create('routing_config', 'catalogue-order', { schemaVersion: 1, ids: [providerId], updatedAt: '2026-03-04T10:00:00.000Z' })
     await create('quota_state', `${providerId}:q_weekly22`, { value: 42 })

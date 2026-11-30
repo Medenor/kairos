@@ -57,7 +57,7 @@ export function normalizeInput(input) {
 const activeNames = (catalogue, exceptId) =>
   activeProviders(catalogue).filter((p) => p.id !== exceptId).map((p) => p.name)
 
-function buildQuota(q, id) {
+function buildQuota(q, id, showWeeklyTrend = q.showWeeklyTrend) {
   const isCurrency = q.type === 'currency'
   return {
     id,
@@ -67,6 +67,7 @@ function buildQuota(q, id) {
     lowBalance: isCurrency ? (q.lowBalance ?? null) : null,
     gates: Array.isArray(q.gates) ? [...q.gates] : null,
     subnote: q.subnote ? q.subnote : null,
+    ...(showWeeklyTrend === undefined ? {} : { showWeeklyTrend }),
   }
 }
 
@@ -207,7 +208,7 @@ export function updateProvider({ catalogue, state, id, patch, now, newId = defau
     refToId.set(q.ref ?? q.id ?? `#${i}`, quotaId)
     refToId.set(quotaId, quotaId)
     if (q.value !== undefined) stateWrites.push(...readingWrites(id, quotaId, q.value, now))
-    return buildQuota(q, quotaId)
+    return buildQuota(q, quotaId, q.showWeeklyTrend ?? existingById.get(quotaId)?.showWeeklyTrend)
   })
   if (scheduleIsChanging && confirmSchedule && lastResetDate !== undefined) stateWrites.push(resetDateWrite(id, lastResetDate))
 

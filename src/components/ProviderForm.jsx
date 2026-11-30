@@ -219,6 +219,13 @@ export default function ProviderForm({ initial, mode = 'create', onSubmit, onCan
                 </Field>
               </div>
             )}
+            {draft.scheduleType === 'weekly' && q.type !== 'currency' && (
+              <label className={styles.trendCheck}>
+                <input type="checkbox" checked={q.showWeeklyTrend === true}
+                  onChange={(e) => setQuota(i, { showWeeklyTrend: e.target.checked })} />
+                Show weekly trend
+              </label>
+            )}
             <div className={styles.gates} role="group" aria-label={`Tasks gated by ${q.label || 'this quota'}`}>
               <span className={styles.hint}>Gates: {q.gates ? '' : 'all tasks'}</span>
               {TASKS.map((task) => {

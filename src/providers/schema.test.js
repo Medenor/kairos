@@ -122,3 +122,8 @@ test('limits are exported', () => {
   assert.equal(LIMITS.QUOTAS_MAX, 8)
   assert.ok(Object.isFrozen(LIMITS))
 })
+
+test('weekly trend preference accepts omission and booleans only', () => {
+  for (const value of [undefined, true, false]) assert.equal(check(withQuota({ showWeeklyTrend: value })).ok, true)
+  for (const value of [null, 1, 'true']) assert.deepEqual(paths(check(withQuota({ showWeeklyTrend: value }))), ['quotas[0].showWeeklyTrend'])
+})

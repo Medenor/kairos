@@ -14,6 +14,7 @@ export function createReadingStore({ storage, api }) {
 
   function publish() {
     snapshot = {
+      workspace,
       readings: [...rows.values()].filter((row) => row.workspace === workspace).map((row) => row.reading),
       ...sync.getStatus(),
       storageOk,

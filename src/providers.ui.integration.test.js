@@ -157,3 +157,64 @@ test('notices of shared mode: a conflict offers keep theirs / reapply mine, a du
   assert.match(markup, />Rename</)
   assert.match(markup, /shared provider records are invalid/)
 })
+
+const paceStart = Date.parse('2026-03-02T00:00:00Z')
+const hourMs = 3600000
+function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = false, shortHistory = false, ageHours = 1 } = {}) {
+  const [svc] = sampleServices().filter(({ id }) => id === WEEKLY_ID)
+  const quota = svc.quotas[0]
+  quota.showWeeklyTrend = optedIn
+  svc.resetTime = '00:00'
+  svc.resetTimeZone = 'UTC'
+  const hour = shortHistory ? 65 : 24
+  const reading = (week, elapsed, amount, quotaId = quota.id, providerId = svc.id) => ({
+    id: `test-${week}-${elapsed}-${quotaId}-${providerId}`, providerId, quotaId, type: quota.type, value: amount,
+    readAt: new Date(paceStart + (168 * week + elapsed) * hourMs).toISOString(),
+  })
+  const readings = [-3, -2, -1].map((week) => reading(week, shortHistory && week === -3 ? 12 : hour, 30))
+  readings.push(reading(0, hour, 99, quota.id, 'other-provider'), reading(0, hour, 99, 'other-quota'))
+  if (value != null) readings.push(reading(0, hour, value))
+  const quotaState = { ...sampleState()[WEEKLY_ID], [quota.id]: open ? undefined : value, __last_reset_date: resetDate }
+  return manager({ providers: [svc], state: { [WEEKLY_ID]: quotaState }, readings, now: new Date(paceStart + (hour + ageHours) * hourMs) })
+}
+
+test('collapsed weekly pace uses the reading time and its own provider and quota', () => {
+  assert.match(paceFixture(47), /17 pts above usual · updated 1 h ago/)
+  assert.match(paceFixture(47, { ageHours: 5 }), /17 pts above usual · updated 5 h ago/)
+  for (const value of [20, 40]) assert.match(paceFixture(value), /Usual pace · updated 1 h ago/)
+  assert.doesNotMatch(paceFixture(47, { optedIn: false }), /above usual|Weekly pace/)
+  assert.doesNotMatch(paceFixture(47, { resetDate: null }), /above usual|Weekly pace/)
+  assert.doesNotMatch(paceFixture(47), /<svg/)
+})
+
+test('expanded weekly pace renders the points, references, equivalent and both empty states', () => {
+  const supported = paceFixture(47, { open: true })
+  assert.match(supported, /17 pts above usual · updated 1 h ago/)
+  assert.match(supported, /<circle/)
+  assert.match(supported, /<polyline/)
+  assert.match(supported, /<table/)
+  const earlyOnly = paceFixture(47, { open: true, shortHistory: true })
+  assert.match(earlyOnly, /2 usable weeks at the latest reading. At least 3 are needed/)
+  assert.match(earlyOnly, /<polyline/)
+  assert.match(earlyOnly, /Even pace/)
+  assert.doesNotMatch(earlyOnly, /pts above usual/)
+  const empty = paceFixture(null, { open: true })
+  assert.match(empty, /No reading in this cycle/)
+  assert.match(empty, /Even pace/)
+  assert.doesNotMatch(empty, /<circle/)
+})
+
+test('weekly trend controls appear only for weekly percentages and respect stored preferences', () => {
+  const catalogue = sampleCatalogue()
+  const stored = catalogue.providers[WEEKLY_ID]
+  const balance = catalogue.providers[Object.keys(catalogue.providers).find((id) => catalogue.providers[id].schedule.type === 'none')].quotas[0]
+  stored.quotas = [{ ...stored.quotas[0], showWeeklyTrend: true }, stored.quotas[1], balance]
+  const initial = draftFromProvider(stored)
+  const form = (draft) => h(ProviderForm, { mode: 'edit', initial: draft, onSubmit() {}, onCancel() {} })
+  const markup = form(initial)
+  assert.equal((markup.match(/Show weekly trend/g) ?? []).length, 2)
+  assert.equal((markup.match(/<input[^>]*type="checkbox"[^>]*checked=""[^>]*\/>Show weekly trend/g) ?? []).length, 1)
+  for (const scheduleType of ['monthly', 'custom', 'none']) {
+    assert.doesNotMatch(form({ ...initial, scheduleType }), /Show weekly trend/)
+  }
+})

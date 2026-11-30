@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import DeleteProviderDialog from './DeleteProviderDialog.jsx'
 import EmptyState from './EmptyState.jsx'
 import ProviderForm from './ProviderForm.jsx'
@@ -22,6 +22,7 @@ export default function ProviderManager({
   providers,
   stored = {},
   state,
+  readings,
   runs = [],
   now,
   onUpdateQuota,
@@ -40,6 +41,15 @@ export default function ProviderManager({
   const [editingId, setEditingId] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
   const [focusName, setFocusName] = useState(false)
+
+  const readingsByProvider = useMemo(() => {
+    const groups = new Map()
+    for (const reading of readings ?? []) {
+      if (!groups.has(reading.providerId)) groups.set(reading.providerId, [])
+      groups.get(reading.providerId).push(reading)
+    }
+    return groups
+  }, [readings])
 
   function submitAdd(input) {
     const result = onAdd(input)
@@ -172,6 +182,7 @@ export default function ProviderManager({
             <ServiceCard
               svc={svc}
               quotaState={state[svc.id]}
+              readings={readingsByProvider.get(svc.id)}
               onUpdate={onUpdateQuota}
               onConfirm={onConfirmQuotas}
               now={now}

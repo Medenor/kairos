@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { sampleWeekly } from '../../../src/providers/fixtures/sampleProviders.js'
 import { startTestApp } from '../helpers/test-app.js'
 
 test('us1: records propagate across clients via shared backend', async () => {
@@ -8,6 +9,10 @@ test('us1: records propagate across clients via shared backend', async () => {
     const tokenA = await tctx.login()
     const tokenB = await tctx.login()
 
+    const provider = sampleWeekly()
+    provider.quotas[0].showWeeklyTrend = true
+    provider.quotas[1].showWeeklyTrend = false
+    const key = `provider:${provider.id}`
     const create = await fetch(`${tctx.baseUrl}/api/v1/workspaces/${tctx.workspaceId}/records`, {
       method: 'POST',
       headers: {
@@ -16,8 +21,8 @@ test('us1: records propagate across clients via shared backend', async () => {
       },
       body: JSON.stringify({
         record_type: 'routing_config',
-        logical_key: 'default-route',
-        payload: { provider: 'openai' },
+        logical_key: key,
+        payload: provider,
       }),
     })
     assert.equal(create.status, 201)
@@ -27,7 +32,7 @@ test('us1: records propagate across clients via shared backend', async () => {
     })
     assert.equal(list.status, 200)
     const body = await list.json()
-    assert.ok(body.items.some((it) => it.logical_key === 'default-route'))
+    assert.deepEqual(body.items.find((it) => it.logical_key === key).payload, provider)
   } finally {
     await tctx.stop()
   }

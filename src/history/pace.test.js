@@ -1,0 +1,96 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { weeklyPaces, chartPace } from './pace.js'
+
+const HOUR = 3600000
+const WEEK = 168 * HOUR
+const start = Date.parse('2026-03-23T00:00:00Z')
+const at = (week, hour, value, type = 'consumed_pct') => ({
+  id: `r${week}-${hour}-${value}`, readAt: new Date(start + week * WEEK + hour * HOUR).toISOString(),
+  quotaId: 'q_week', type, value,
+})
+const compare = (readings, now = start + 100 * HOUR, overrides = {}) =>
+  weeklyPaces({ resetDate: '2026-03-23', resetTime: '00:00', resetTimeZone: 'UTC', now, readings, quotaIds: new Set(['q_week']), ...overrides }).get('q_week') ?? null
+
+test('interpolates actual values including decreases and remaining percentages', () => {
+  const historical = [-1, -2, -3].flatMap((week) => [at(week, 24, 80), at(week, 72, 80, 'remaining_pct')])
+  const early = compare([...historical, at(0, 12, 40)]).latestComparison
+  assert.equal(early.usualPct, 40)
+  const late = compare([...historical, at(0, 48, 72)]).latestComparison
+  assert.equal(late.usualPct, 50)
+  assert.equal(late.status, 'above-usual')
+})
+
+test('48 elapsed hours is inclusive, and chart ends where the third week expires', () => {
+  const past = [at(-3, 12, 20), at(-2, 72, 40), at(-1, 72, 60)]
+  const boundary = compare([...past, at(0, 60, 50)])
+  assert.equal(boundary.latestComparison.usableWeeks, 3)
+  const later = compare([...past, at(0, 61, 50)])
+  assert.equal(later.latestComparison.usableWeeks, 2)
+  assert.equal(later.latestComparison.status, 'insufficient-history')
+  const chart = chartPace(later)
+  assert.equal(chart.usualSegments.at(-1).at(-1).position, 60 / 168)
+})
+
+test('uses the latest eight usable weeks, skipping empty cycles even beyond 53 weeks', () => {
+  const history = [1, 3, 9, 20, 31, 42, 53, 64, 75].map((week, i) => at(-week, 24, 10 * i))
+  const result = compare([...history, at(0, 24, 50)]).latestComparison
+  assert.equal(result.usableWeeks, 8)
+  assert.equal(result.usualPct, 35)
+})
+
+test('thresholds are inclusive and age advances without moving the comparison', () => {
+  const history = [-3, -2, -1].map((week, i) => at(week, 24, 20 + 10 * i))
+  for (const [value, status] of [[19.99, 'below-usual'], [20, 'usual-pace'], [40, 'usual-pace'], [40.01, 'above-usual']]) {
+    const readings = [...history, at(0, 24, value)]
+    const early = compare(readings, start + 25 * HOUR).latestComparison
+    assert.equal(early.status, status)
+    assert.deepEqual(compare(readings, start + 26 * HOUR).latestComparison, { ...early, ageMs: 2 * HOUR })
+  }
+})
+
+test('reset is inclusive, future and invalid values are ignored, and corrections recompute', () => {
+  const past = [-3, -2, -1].map((week) => at(week, 0, 30))
+  const current = at(0, 0, 47)
+  const result = compare([...past, current, at(0, 101, 99), at(0, 1, 101), at(0, 2, 99, 'currency')])
+  assert.deepEqual(result.currentPoints, [{ position: 0, usedPct: 47, readAt: current.readAt }])
+  assert.equal(result.latestComparison.differencePts, 17)
+  assert.equal(compare([...past, { ...current, value: 21 }]).latestComparison.status, 'usual-pace')
+  assert.equal(compare([...past, current], undefined, { resetDate: '2026-03-22' }).latestComparison.usualPct, 30)
+  assert.equal(compare([...past, current], undefined, { resetDate: '2026-03-24' }).latestComparison, null)
+  assert.equal(compare(past).latestComparison, null)
+  assert.equal(compare(past, undefined, { resetDate: '2026-02-30' }), null)
+})
+
+test('weekly positions use the actual DST span and sort timestamp offsets by instant', () => {
+  const reads = [
+    { ...at(0, 0, 40), readAt: '2026-03-26T12:30:00-02:00' },
+    { ...at(0, 1, 30), readAt: '2026-03-26T14:45:00+01:00' },
+    { ...at(0, 2, 20), readAt: '2026-03-23T09:00:00+01:00' },
+  ]
+  const result = compare(reads, Date.parse('2026-03-29T18:00:00Z'), {
+    resetTime: '09:00', resetTimeZone: 'Europe/Brussels',
+  })
+  assert.deepEqual(result.currentPoints.map((p) => p.usedPct), [20, 30, 40])
+  assert.equal(result.currentPoints.at(-1).position, 78.5 / 167)
+})
+
+test('a cutoff splits the chart even when older weeks still support the reference', () => {
+  const past = [at(-4, 72, 90), at(-3, 72, 90), at(-2, 72, 30), at(-1, 0, 10)]
+  const [before, after] = chartPace(compare(past)).usualSegments
+  assert.equal(before.at(-1).position, after[0].position)
+  assert.ok(before.at(-1).usedPct < after[0].usedPct)
+})
+
+test('a historical week holds for 48 elapsed hours across the autumn clock change', () => {
+  const read = (id, readAt) => ({ id, readAt, quotaId: 'q_week', type: 'consumed_pct', value: 30 })
+  const past = [
+    read('older', '2026-10-12T08:00:00Z'),
+    read('previous', '2026-10-19T08:00:00Z'),
+    read('clock-change', '2026-10-24T08:00:00Z'),
+  ]
+  const options = { resetDate: '2026-10-29', resetTime: '09:00', resetTimeZone: 'Europe/Brussels' }
+  const result = compare([...past, read('current', '2026-11-02T07:30:00Z')], Date.parse('2026-11-02T09:00Z'), options)
+  // The historical final reading sits 49 hours into a 169-hour cycle.
+  assert.equal(chartPace(result).usualSegments.at(-1).at(-1).position, 97 / 169)
+})

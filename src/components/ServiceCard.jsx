@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { quotaEntry } from './quotaEntry'
 import {
   DEFAULT_LOW_BALANCE,
@@ -11,6 +11,8 @@ import {
   getStatusBadge,
   quotaTimeKey,
 } from '../utils'
+import WeeklyQuotaPace from './WeeklyQuotaPace'
+import { weeklyPaces } from '../history/pace'
 import { historyPeriods } from '../history/periods'
 import { formatQuotaAge } from '../surplus/quotaAge'
 import styles from './ServiceCard.module.css'
@@ -19,6 +21,16 @@ const pad2 = (n) => String(n).padStart(2, '0')
 const localToday = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 
 const isReading = (value) => typeof value === 'number' && Number.isFinite(value)
+
+const NO_READINGS = []
+
+function paceLabel(pace, now) {
+  const comparison = pace?.latestComparison
+  if (!comparison || comparison.usualPct === null) return ''
+  const verdict = comparison.status === 'usual-pace' ? 'Usual pace'
+    : `${Math.round(Math.abs(comparison.differencePts))} pts ${comparison.status === 'above-usual' ? 'above' : 'below'} usual`
+  return `${verdict} · ${formatQuotaAge(pace.currentPoints.at(-1).readAt, now)}`
+}
 
 const BALANCE_NOTE = { exhausted: 'exhausted', low: 'low', ok: 'above the low-balance level' }
 
@@ -47,9 +59,9 @@ function Gauge({ quota, reading }) {
 }
 
 // One read-only line per quota, shown while the card is collapsed.
-function GlanceRow({ quota, value, stamp, now }) {
+function GlanceRow({ quota, value, stamp, now, pace }) {
   const reading = describeReading(quota, value)
-  const age = isReading(value) ? formatQuotaAge(stamp, now) : ''
+  const age = pace || (isReading(value) ? formatQuotaAge(stamp, now) : '')
   return (
     <div className={styles.glanceRow}>
       <span className={styles.glanceLabel}>{quota.label}</span>
@@ -63,14 +75,14 @@ function GlanceRow({ quota, value, stamp, now }) {
   )
 }
 
-function QuotaRow({ quota, value, onChange, stamp, now }) {
+function QuotaRow({ quota, value, onChange, stamp, now, pace }) {
   const [draft, setDraft] = useState(null)
   const [error, setError] = useState('')
   const errorId = useId()
   const unread = !isReading(value)
   const reading = describeReading(quota, value)
-  const ageLabel = unread ? '' : formatQuotaAge(stamp, now)
-  const ageClass = `${styles.quotaAge} ${stamp ? '' : styles.quotaAgeNever}`
+  const ageLabel = pace || (unread ? '' : formatQuotaAge(stamp, now))
+  const ageClass = `${styles.quotaAge} ${pace || stamp ? '' : styles.quotaAgeNever}`
   const isCurrency = quota.type === 'currency'
   const unit = isCurrency ? quota.currency || 'balance' : quota.type === 'remaining_pct' ? '% left' : '% used'
   const lowBalance = typeof quota.lowBalance === 'number' && quota.lowBalance > 0 ? quota.lowBalance : DEFAULT_LOW_BALANCE
@@ -120,7 +132,7 @@ function QuotaRow({ quota, value, onChange, stamp, now }) {
           {reading.balanceState === 'ok' && `Above the low-balance level (${lowBalance}${quota.currency ? ` ${quota.currency}` : ''})`}
         </div>
       ) : <Gauge quota={quota} reading={{ ...reading, consumedPct: getConsumedPct(quota, value) }} />)}
-      {!unread && <div className={ageClass}>{ageLabel}</div>}
+      {ageLabel && <div className={ageClass}>{ageLabel}</div>}
     </div>
   )
 }
@@ -195,15 +207,25 @@ function ResetTrackingRow({ svc, quotaState, onUpdate, now }) {
 // reset tracking and the card actions. A provider with a quota that has no reading yet starts opened so
 // the first reading can be entered; after that the card keeps whatever state the user left it in.
 // `actions`: optional [{ label, onClick, disabled, title }] rendered as buttons (edit, delete, ...).
-export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm, now = new Date(), actions = [] }) {
+export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm, readings = NO_READINGS, now = new Date(), actions = [] }) {
   const pressure = getServicePressure(svc, { [svc.id]: quotaState })
   const badge = getStatusBadge(pressure)
   const cost = costLabel(svc)
   const anyReading = svc.quotas.some((q) => isReading(quotaState[q.id]))
-  const [startOpen] = useState(() => svc.quotas.some((q) => !isReading(quotaState[q.id])))
+  const [open, setOpen] = useState(() => svc.quotas.some((q) => !isReading(quotaState[q.id])))
+
+  const resetDate = quotaState[RESET_DATE_KEY]
+  const { resetType, resetTime, resetTimeZone, quotas } = svc
+  const nowMs = Number(now)
+  const pace = useMemo(() => weeklyPaces({
+    resetDate, resetTime, resetTimeZone, now: nowMs, readings,
+    quotaIds: new Set(resetType === 'weekly'
+      ? quotas.filter((q) => q.showWeeklyTrend === true && q.type !== 'currency').map((q) => q.id)
+      : []),
+  }), [resetDate, resetTime, resetTimeZone, nowMs, readings, resetType, quotas])
 
   return (
-    <details className={styles.card} open={startOpen}>
+    <details className={styles.card} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary className={styles.summary}>
         <div className={styles.header}>
           <div className={styles.identity}>
@@ -225,21 +247,24 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
         </div>
         <div className={styles.glance}>
           {svc.quotas.map((q) => (
-            <GlanceRow key={q.id} quota={q} value={quotaState[q.id]} stamp={quotaState[quotaTimeKey(q.id)]} now={now} />
+            <GlanceRow key={q.id} quota={q} value={quotaState[q.id]} stamp={quotaState[quotaTimeKey(q.id)]} now={now} pace={paceLabel(pace.get(q.id), now)} />
           ))}
         </div>
       </summary>
 
       <div className={styles.body}>
         {svc.quotas.map((q) => (
-          <QuotaRow
-            key={q.id}
-            quota={q}
-            value={quotaState[q.id]}
-            onChange={(val) => onUpdate(svc.id, q.id, val)}
-            stamp={quotaState[quotaTimeKey(q.id)]}
-            now={now}
-          />
+          <div key={q.id}>
+            <QuotaRow
+              quota={q}
+              value={quotaState[q.id]}
+              onChange={(val) => onUpdate(svc.id, q.id, val)}
+              stamp={quotaState[quotaTimeKey(q.id)]}
+              now={now}
+              pace={paceLabel(pace.get(q.id), now)}
+            />
+            {open && pace.has(q.id) && <WeeklyQuotaPace label={q.label} pace={pace.get(q.id)} />}
+          </div>
         ))}
 
         {onConfirm && svc.quotas.length > 0 && (

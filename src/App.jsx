@@ -111,7 +111,8 @@ export default function App() {
           stored={catalogue.catalogue.providers}
           state={state}
           runs={surplus.runs}
-          now={now}
+          readings={history.workspace === (workspaceId || '') ? history.readings : undefined}
+          now={new Date()}
           onUpdateQuota={updateQuota}
           onConfirmQuotas={confirmQuotas}
           onAdd={handleAddProvider}
