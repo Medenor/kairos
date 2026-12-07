@@ -34,9 +34,9 @@ function PaceTable({ points, series, caption, dateTime }) {
   )
 }
 
-export default function WeeklyQuotaPace({ label, pace }) {
+export default function WeeklyQuotaPace({ label, pace, resetInputId }) {
   const titleId = useId()
-  const { currentPoints, usualSegments, latestComparison, timeZone } = useMemo(() => chartPace(pace), [pace])
+  const { currentPoints, usualSegments, drop, latestComparison, timeZone } = useMemo(() => chartPace(pace), [pace])
   // Reading times use the provider's reset time zone, like quota history, and the zone is named.
   const dateTime = useMemo(() => new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short', timeZone }), [timeZone])
   const zoneLabel = timeZone ?? dateTime.resolvedOptions().timeZone
@@ -47,6 +47,12 @@ export default function WeeklyQuotaPace({ label, pace }) {
   return (
     <section className={styles.pace} aria-labelledby={titleId}>
       <h3 id={titleId}>Weekly pace · {label}</h3>
+      {drop && (
+        <p className={styles.drop}>
+          Usage fell from {pct(drop.from)} to {pct(drop.to)} within this cycle. Either a reading is wrong or the quota
+          reset later than the recorded date.{resetInputId && <> <a href={`#${resetInputId}`}>Check the last reset date</a></>}
+        </p>
+      )}
       <div className={styles.overview}>
         <div className={styles.evidence}>
           {!latest ? <p>No reading in this cycle.</p> : (

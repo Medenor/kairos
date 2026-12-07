@@ -18,6 +18,24 @@
   margin: 4px 0 8px;
 }
 
+.pace .drop {
+  margin: 8px 0;
+  border: 1px solid var(--color-border-md);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  background: var(--color-amber-bg);
+  color: var(--color-amber-text);
+}
+
+.drop a {
+  color: inherit;
+}
+
+.drop a:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
 .plot {
   display: block;
   width: 100%;

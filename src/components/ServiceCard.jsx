@@ -291,7 +291,7 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
               now={now}
               pace={paceLabel(pace.get(q.id), q, quotaState[q.id], now)}
             />
-            {open && pace.has(q.id) && <WeeklyQuotaPace label={q.label} pace={pace.get(q.id)} />}
+            {open && pace.has(q.id) && <WeeklyQuotaPace label={q.label} pace={pace.get(q.id)} resetInputId={resetInputId} />}
           </div>
         ))}
 

@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Weekly pace: when usage falls by 20 points or more inside the current cycle, the chart says so and links to the last reset date, since a reading is wrong or the quota reset later than recorded.
+
 - Dashboard hierarchy: the task picker and the recommendation come first, then the providers. A provider is a collapsible card: collapsed it is a glance (status and one read-only line per quota), opened it holds the quota inputs, "Still current", reset tracking and actions. A card with an unread quota starts opened.
 - Readings state their direction ("62% used", "18% left") and gauges always draw the share used. A currency balance is shown as an amount and a state, with no invented percentage; the recommendation reason says "Credit above its low-balance level" instead of "20% consumed".
 - Surplus settings, migration and backups sit in one closed "Automation and data" disclosure. Run results appear only once a run or cycle exists, migration and backups only with a shared workspace, and "Stop all automatic runs" only when a run is possible.

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { weeklyPaces, chartPace } from './pace.js'
+import { weeklyPaces, chartPace, largestDrop } from './pace.js'
 
 const HOUR = 3600000
 const WEEK = 168 * HOUR
@@ -121,4 +121,19 @@ test('readings sharing an instant are ordered by usage, whatever their ids', () 
   // Percent left is ordered by the usage it stands for.
   const remaining = [-3, -2, -1].flatMap((week) => [at(week, 24, 40, 'remaining_pct'), at(week, 24, 20)])
   assert.equal(compare([...remaining, at(0, 24, 50)]).latestComparison.usualPct, 60)
+})
+
+test('flags a fall of 20 points or more inside the current cycle, never a smaller one', () => {
+  const drop = chartPace(compare([at(0, 8, 53), at(0, 30, 2), at(0, 60, 10)])).drop
+  assert.deepEqual(drop, { from: 53, to: 2 })
+  assert.equal(chartPace(compare([at(0, 8, 40), at(0, 30, 21)])).drop, null)
+  assert.deepEqual(chartPace(compare([at(0, 8, 40), at(0, 30, 20)])).drop, { from: 40, to: 20 })
+  assert.equal(chartPace(compare([at(0, 8, 10), at(0, 30, 60)])).drop, null)
+  assert.equal(chartPace(compare([at(0, 8, 90, 'remaining_pct'), at(0, 30, 20, 'remaining_pct')])).drop, null)
+})
+
+test('reports the largest fall, and ignores falls in past weeks', () => {
+  assert.deepEqual(largestDrop([{ usedPct: 50 }, { usedPct: 25 }, { usedPct: 60 }, { usedPct: 5 }]), { from: 60, to: 5 })
+  const pastDrop = [at(-1, 8, 70), at(-1, 30, 5), at(0, 8, 10)]
+  assert.equal(chartPace(compare(pastDrop)).drop, null)
 })

@@ -160,7 +160,7 @@ test('notices of shared mode: a conflict offers keep theirs / reapply mine, a du
 
 const paceStart = Date.parse('2026-03-02T00:00:00Z')
 const hourMs = 3600000
-function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = false, shortHistory = false, noHistory = false, ageHours = 1, liveValue = value, type, zone = 'UTC' } = {}) {
+function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = false, shortHistory = false, noHistory = false, ageHours = 1, liveValue = value, type, zone = 'UTC', earlier } = {}) {
   const [svc] = sampleServices().filter(({ id }) => id === WEEKLY_ID)
   const quota = svc.quotas[0]
   if (type) quota.type = type
@@ -174,6 +174,7 @@ function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = f
   })
   const readings = (noHistory ? [] : [-3, -2, -1]).map((week) => reading(week, shortHistory && week === -3 ? 12 : hour, 30))
   readings.push(reading(0, hour, 99, quota.id, 'other-provider'), reading(0, hour, 99, 'other-quota'))
+  if (earlier != null) readings.push(reading(0, hour - 16, earlier))
   if (value != null) readings.push(reading(0, hour, value))
   const quotaState = { ...sampleState()[WEEKLY_ID], [quota.id]: liveValue, __last_reset_date: resetDate }
   // A quota without a reading opens the card, without touching the quota under test.
@@ -212,6 +213,13 @@ test('expanded weekly pace renders the points, references, equivalent and both e
   assert.match(empty, /No reading in this cycle/)
   assert.match(empty, /Even pace/)
   assert.doesNotMatch(empty, /<circle/)
+})
+
+test('a fall inside the current cycle explains itself and links to the reset date', () => {
+  const dropped = paceFixture(2, { open: true, earlier: 53 })
+  assert.match(dropped, /Usage fell from 53% to 2% within this cycle\./)
+  assert.match(dropped, /<a href="#[^"]+">Check the last reset date<\/a>/)
+  assert.doesNotMatch(paceFixture(47, { open: true, earlier: 40 }), /Usage fell/)
 })
 
 test('an empty chart describes both even-pace endpoints as visible text', () => {
