@@ -9,6 +9,7 @@ import { createServer } from 'vite'
 import { toRuntimeServices } from './providers/runtime.js'
 import { sampleCatalogue, sampleServices, sampleState, WEEKLY_ID } from './providers/fixtures/sampleProviders.js'
 import { draftFromProvider } from './components/providerDraft.js'
+import { dateTimeFormatter } from './dateFormat.js'
 
 let vite
 let ProviderManager
@@ -160,7 +161,7 @@ test('notices of shared mode: a conflict offers keep theirs / reapply mine, a du
 
 const paceStart = Date.parse('2026-03-02T00:00:00Z')
 const hourMs = 3600000
-function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = false, shortHistory = false, noHistory = false, ageHours = 1, liveValue = value, type, zone = 'UTC' } = {}) {
+function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = false, shortHistory = false, noHistory = false, ageHours = 1, liveValue = value, type, zone = 'UTC', earlier } = {}) {
   const [svc] = sampleServices().filter(({ id }) => id === WEEKLY_ID)
   const quota = svc.quotas[0]
   if (type) quota.type = type
@@ -174,6 +175,7 @@ function paceFixture(value, { optedIn = true, resetDate = '2026-03-02', open = f
   })
   const readings = (noHistory ? [] : [-3, -2, -1]).map((week) => reading(week, shortHistory && week === -3 ? 12 : hour, 30))
   readings.push(reading(0, hour, 99, quota.id, 'other-provider'), reading(0, hour, 99, 'other-quota'))
+  if (earlier != null) readings.push(reading(0, hour - 16, earlier))
   if (value != null) readings.push(reading(0, hour, value))
   const quotaState = { ...sampleState()[WEEKLY_ID], [quota.id]: liveValue, __last_reset_date: resetDate }
   // A quota without a reading opens the card, without touching the quota under test.
@@ -201,9 +203,15 @@ test('expanded weekly pace renders the points, references, equivalent and both e
   assert.match(supported, /47% used vs 30% usual/)
   assert.match(supported, /<td>47%<\/td><td>30%<\/td>/)
   assert.match(supported, /Quota used/)
+  assert.match(supported, /<text class="[^"]*latestValue[^"]*"[^>]*>47%<\/text>/)
+  assert.equal((supported.match(/<circle/g) ?? []).length, 2)
+  assert.match(supported, /Latest reading on day 2 of 7 · 3 usable weeks\./)
+  assert.match(supported, /Reset \d{1,2}[/.-]\d{1,2}</)
+  assert.match(supported, /Next reset \d{1,2}[/.-]\d{1,2}</)
+  assert.equal((supported.match(/<line class="[^"]*tick/g) ?? []).length, 8)
   assert.match(supported, /Latest reading/)
   const earlyOnly = paceFixture(47, { open: true, shortHistory: true })
-  assert.match(earlyOnly, /Latest reading · 2 usable weeks. At least 3 are needed/)
+  assert.match(earlyOnly, /Latest reading on day 3 of 7 · 2 usable weeks. At least 3 are needed/)
   assert.match(earlyOnly, /<polyline/)
   assert.match(earlyOnly, /Even pace spreads usage evenly/)
   assert.match(earlyOnly, /The usual line ends where fewer than 3 past weeks/)
@@ -212,6 +220,15 @@ test('expanded weekly pace renders the points, references, equivalent and both e
   assert.match(empty, /No reading in this cycle/)
   assert.match(empty, /Even pace/)
   assert.doesNotMatch(empty, /<circle/)
+})
+
+test('a fall inside the current cycle explains itself and links to the reset date', () => {
+  const dropped = paceFixture(2, { open: true, earlier: 53 })
+  assert.match(dropped, /Usage fell from 53% to 2% within this cycle\./)
+  assert.match(dropped, /<a href="#[^"]+">Check the last reset date<\/a>/)
+  assert.match(dropped, /earlier readings belong to the previous cycle/)
+  assert.match(dropped, /<button type="button" class="[^"]*">Set the reset time<\/button>/)
+  assert.doesNotMatch(paceFixture(47, { open: true, earlier: 40 }), /Usage fell/)
 })
 
 test('an empty chart describes both even-pace endpoints as visible text', () => {
@@ -260,7 +277,7 @@ test('chart reading times use and name the provider reset time zone', () => {
   const timeZone = 'America/Los_Angeles'
   const markup = paceFixture(47, { open: true, zone: timeZone })
   const readAt = new Date(paceStart + 24 * hourMs)
-  const expected = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short', timeZone }).format(readAt)
+  const expected = dateTimeFormatter(timeZone).format(readAt)
   assert.ok(markup.includes(`>${expected}</time>`), expected)
   assert.match(markup, /Reading times are shown in America\/Los_Angeles\./)
 })

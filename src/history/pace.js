@@ -4,6 +4,8 @@ import { CYCLE_DAYS } from '../providers/schema.js'
 const MAX_WEEKS = 8
 const MIN_WEEKS = 3
 export const USUAL_THRESHOLD_PTS = 10
+// Usage never falls within a cycle unless a reading is wrong or the reset happened later than recorded.
+export const DROP_HINT_PTS = 20
 const HOLD_MS = 48 * 60 * 60 * 1000
 
 function percentageReading(reading) {
@@ -74,7 +76,7 @@ export function weeklyPaces({ resetDate, resetTime, resetTimeZone, now, readings
     readings: readings.filter((reading) => quotaIds.has(reading.quotaId) && percentageReading(reading)),
   })
   if (!periods.length) return result
-  const { timeZone } = periods[0]
+  const { timeZone, start, end } = periods[0]
 
   const groups = new Map([...quotaIds].map((id) => [id, { currentPoints: [], weeks: [] }]))
   for (const period of periods) {
@@ -103,7 +105,7 @@ export function weeklyPaces({ resetDate, resetTime, resetTimeZone, now, readings
     }
   }
   for (const [id, { currentPoints, weeks }] of groups) {
-    result.set(id, { currentPoints, weeks, latestComparison: latestComparison(currentPoints, weeks, now), timeZone })
+    result.set(id, { currentPoints, weeks, latestComparison: latestComparison(currentPoints, weeks, now), timeZone, cycle: { start, end } })
   }
   return result
 }
@@ -137,7 +139,16 @@ function medianSegment(weeks, start, end) {
   return sortedPositions(positions).map((position) => ({ position, usedPct: medianAt(weeks, position) }))
 }
 
-export function chartPace({ currentPoints, weeks, latestComparison, timeZone }) {
+export function largestDrop(points) {
+  let drop = null
+  for (let i = 1; i < points.length; i++) {
+    const fall = points[i - 1].usedPct - points[i].usedPct
+    if (fall >= DROP_HINT_PTS && (!drop || fall > drop.fall)) drop = { from: points[i - 1].usedPct, to: points[i].usedPct, fall }
+  }
+  return drop && { from: drop.from, to: drop.to }
+}
+
+export function chartPace({ currentPoints, weeks, latestComparison, timeZone, cycle }) {
   const usualSegments = []
   let start = 0
   while (start < 1) {
@@ -154,7 +165,9 @@ export function chartPace({ currentPoints, weeks, latestComparison, timeZone }) 
       return { ...point, usualPct: usable.length >= MIN_WEEKS ? medianAt(usable, point.position) : null }
     }),
     usualSegments,
+    drop: largestDrop(currentPoints),
     latestComparison,
     timeZone,
+    cycle,
   }
 }

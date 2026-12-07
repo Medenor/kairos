@@ -18,6 +18,36 @@
   margin: 4px 0 8px;
 }
 
+.pace .drop {
+  margin: 8px 0;
+  border: 1px solid var(--color-border-md);
+  border-radius: var(--radius-md);
+  padding: 8px 12px;
+  background: var(--color-amber-bg);
+  color: var(--color-amber-text);
+}
+
+.drop a,
+.linkButton {
+  color: inherit;
+}
+
+.linkButton {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.drop a:focus-visible,
+.linkButton:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 2px;
+}
+
 .plot {
   display: block;
   width: 100%;
@@ -30,20 +60,20 @@
   fill: currentColor;
 }
 
-.grid, .even, .usual {
+.grid, .even, .usual, .tick {
   fill: none;
   vector-effect: non-scaling-stroke;
 }
 
-.grid {
+.grid, .tick {
   stroke: var(--color-border-md);
 }
 
 .even {
   stroke: currentColor;
-  stroke-width: 1.5;
+  stroke-width: 2;
   stroke-linecap: round;
-  stroke-dasharray: 1 4;
+  stroke-dasharray: 2 4;
 }
 
 .usual {
@@ -165,19 +195,34 @@
 }
 
 .latest {
-  fill: var(--color-bg);
-  stroke: var(--color-text);
-  stroke-width: 2;
+  fill: var(--color-text);
+  stroke: var(--color-bg);
+  stroke-width: 1.2;
   vector-effect: non-scaling-stroke;
+}
+
+.latestRing {
+  fill: none;
+  stroke: var(--color-text);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.plot .latestValue {
+  fill: var(--color-text);
+  font-weight: 600;
 }
 
 .legend .latestKey::before {
   box-sizing: border-box;
-  width: 9px;
-  height: 9px;
-  margin-inline: 2.5px;
-  border: 2px solid var(--color-text);
+  width: 13px;
+  height: 13px;
+  margin-inline: 0;
+  padding: 2.5px;
+  border: 1.5px solid var(--color-text);
   border-radius: 50%;
+  background: var(--color-text);
+  background-clip: content-box;
 }
 
 .table td:not(:first-child),
@@ -188,6 +233,12 @@
 @container (max-width: 280px) {
   .plot text {
     font-size: 18px;
+  }
+}
+
+@container (max-width: 240px) {
+  .plot text {
+    font-size: 20px;
   }
 }
 

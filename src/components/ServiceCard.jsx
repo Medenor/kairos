@@ -12,6 +12,7 @@ import {
   quotaTimeKey,
 } from '../utils'
 import WeeklyQuotaPace from './WeeklyQuotaPace'
+import { NUMERIC_DATE, formatCalendarDay } from '../dateFormat'
 import { USUAL_THRESHOLD_PTS, weeklyPaces } from '../history/pace'
 import { historyPeriods } from '../history/periods'
 import { formatQuotaAge } from '../surplus/quotaAge'
@@ -188,7 +189,7 @@ function ResetTrackingRow({ svc, quotaState, onUpdate, now, inputId }) {
   })[0]
   const resetInfo = getResetInfo(lastResetDate, svc.resetCycleDays, now)
   const resetFormatter = timedCycle && new Intl.DateTimeFormat(undefined, {
-    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    ...NUMERIC_DATE, hour: '2-digit', minute: '2-digit',
     timeZoneName: 'short', timeZone: timedCycle.timeZone,
   })
 
@@ -223,7 +224,7 @@ function ResetTrackingRow({ svc, quotaState, onUpdate, now, inputId }) {
       </div>
       {timedCycle ? (
         <div className={styles.resetMeta}>Next reset <time dateTime={timedCycle.end}>{resetFormatter.format(new Date(timedCycle.end))}</time></div>
-      ) : resetInfo.nextResetDate && <div className={styles.resetMeta}>Next reset: {resetInfo.nextResetDate}</div>}
+      ) : resetInfo.nextResetDate && <div className={styles.resetMeta}>Next reset: {formatCalendarDay(resetInfo.nextResetDate)}</div>}
     </div>
   )
 }
@@ -241,6 +242,7 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
   const [open, setOpen] = useState(() => svc.quotas.some((q) => !isReading(quotaState[q.id])))
 
   const resetInputId = useId()
+  const editAction = actions.find(({ label }) => label === 'Edit')
   const resetDate = quotaState[RESET_DATE_KEY]
   const { resetType, resetTime, resetTimeZone, quotas } = svc
   const nowMs = Number(now)
@@ -291,7 +293,7 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
               now={now}
               pace={paceLabel(pace.get(q.id), q, quotaState[q.id], now)}
             />
-            {open && pace.has(q.id) && <WeeklyQuotaPace label={q.label} pace={pace.get(q.id)} />}
+            {open && pace.has(q.id) && <WeeklyQuotaPace label={q.label} pace={pace.get(q.id)} resetInputId={resetInputId} onEditResetTime={editAction && !editAction.disabled ? editAction.onClick : undefined} />}
           </div>
         ))}
 
