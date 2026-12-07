@@ -68,10 +68,10 @@ export default function WeeklyQuotaPace({ label, pace, resetInputId }) {
               </p>
               <p>Latest reading on day {latestDay} of {DAYS} · {count} usable {count === 1 ? 'week' : 'weeks'}.{
                 latest.usualPct === null && ' At least 3 are needed for a verdict.'
-              }</p>
+              }{usualEndsEarly && ' The usual line ends where fewer than 3 past weeks have enough data to compare.'}</p>
             </>
           )}
-          {usualEndsEarly && <p>The usual line ends where fewer than 3 past weeks have enough data to compare.</p>}
+          {!latest && usualEndsEarly && <p>The usual line ends where fewer than 3 past weeks have enough data to compare.</p>}
           <p>Even pace spreads usage evenly from 0% at reset to 100% at the next reset.</p>
         </div>
         <div className={styles.visual}>
