@@ -183,19 +183,34 @@
 }
 
 .latest {
-  fill: var(--color-bg);
-  stroke: var(--color-text);
-  stroke-width: 2;
+  fill: var(--color-text);
+  stroke: var(--color-bg);
+  stroke-width: 1.2;
   vector-effect: non-scaling-stroke;
+}
+
+.latestRing {
+  fill: none;
+  stroke: var(--color-text);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.plot .latestValue {
+  fill: var(--color-text);
+  font-weight: 600;
 }
 
 .legend .latestKey::before {
   box-sizing: border-box;
-  width: 9px;
-  height: 9px;
-  margin-inline: 2.5px;
-  border: 2px solid var(--color-text);
+  width: 13px;
+  height: 13px;
+  margin-inline: 0;
+  padding: 2.5px;
+  border: 1.5px solid var(--color-text);
   border-radius: 50%;
+  background: var(--color-text);
+  background-clip: content-box;
 }
 
 .table td:not(:first-child),
@@ -206,6 +221,12 @@
 @container (max-width: 280px) {
   .plot text {
     font-size: 18px;
+  }
+}
+
+@container (max-width: 240px) {
+  .plot text {
+    font-size: 20px;
   }
 }
 

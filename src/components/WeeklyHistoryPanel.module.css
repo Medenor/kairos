@@ -47,7 +47,7 @@
 }
 
 .controlLabel {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -107,7 +107,7 @@
 }
 
 .table th {
-  font-size: 11px;
+  font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--color-text-tertiary);
@@ -125,7 +125,7 @@
 }
 
 .weekKey {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--color-text-tertiary);
   margin-top: 2px;
 }
@@ -136,7 +136,7 @@
   align-items: center;
   padding: 3px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 

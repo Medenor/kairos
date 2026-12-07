@@ -203,6 +203,8 @@ test('expanded weekly pace renders the points, references, equivalent and both e
   assert.match(supported, /47% used vs 30% usual/)
   assert.match(supported, /<td>47%<\/td><td>30%<\/td>/)
   assert.match(supported, /Quota used/)
+  assert.match(supported, /<text class="[^"]*latestValue[^"]*"[^>]*>47%<\/text>/)
+  assert.equal((supported.match(/<circle/g) ?? []).length, 2)
   assert.match(supported, /Latest reading on day 2 of 7 · 3 usable weeks\./)
   assert.match(supported, /Reset \d{1,2}[/.-]\d{1,2}</)
   assert.match(supported, /Next reset \d{1,2}[/.-]\d{1,2}</)

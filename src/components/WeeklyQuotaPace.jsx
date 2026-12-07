@@ -89,9 +89,19 @@ export default function WeeklyQuotaPace({ label, pace, resetInputId }) {
                 points={segment.map(({ position, usedPct }) => `${x(position)},${y(usedPct)}`).join(' ')} />
             ))}
             {currentPoints.map(({ position, usedPct }, index) => (
-              <circle className={index === currentPoints.length - 1 ? styles.latest : styles.reading}
-                key={index} cx={x(position)} cy={y(usedPct)} r={index === currentPoints.length - 1 ? 5 : 3.8} />
+              index === currentPoints.length - 1 ? null : (
+                <circle className={styles.reading} key={index} cx={x(position)} cy={y(usedPct)} r="3.8" />
+              )
             ))}
+            {latest && (
+              <g>
+                <circle className={styles.latestRing} cx={x(latest.position)} cy={y(latest.usedPct)} r="9" />
+                <circle className={styles.latest} cx={x(latest.position)} cy={y(latest.usedPct)} r="5" />
+                <text className={styles.latestValue} y={Math.max(12, y(latest.usedPct) - 14)}
+                  x={x(latest.position) + (latest.position > 0.8 ? 6 : -6)}
+                  textAnchor={latest.position > 0.8 ? 'end' : 'start'}>{pct(latest.usedPct)}</text>
+              </g>
+            )}
             {DAY_INDEXES.map((day) => (
               <g key={day}>
                 <line className={styles.tick} x1={x(day / DAYS)} x2={x(day / DAYS)} y1={y(0)} y2={y(0) + 4} />
