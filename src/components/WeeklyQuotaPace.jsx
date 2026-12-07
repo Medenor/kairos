@@ -38,7 +38,7 @@ function PaceTable({ points, series, caption, dateTime }) {
   )
 }
 
-export default function WeeklyQuotaPace({ label, pace, resetInputId }) {
+export default function WeeklyQuotaPace({ label, pace, resetInputId, onEditResetTime }) {
   const titleId = useId()
   const { currentPoints, usualSegments, drop, latestComparison, timeZone, cycle } = useMemo(() => chartPace(pace), [pace])
   // Reading times use the provider's reset time zone, like quota history, and the zone is named.
@@ -55,8 +55,11 @@ export default function WeeklyQuotaPace({ label, pace, resetInputId }) {
       <h3 id={titleId}>Weekly pace · {label}</h3>
       {drop && (
         <p className={styles.drop}>
-          Usage fell from {pct(drop.from)} to {pct(drop.to)} within this cycle. Either a reading is wrong or the quota
-          reset later than the recorded date.{resetInputId && <> <a href={`#${resetInputId}`}>Check the last reset date</a></>}
+          Usage fell from {pct(drop.from)} to {pct(drop.to)} within this cycle. Either a reading is wrong, or the quota
+          reset later than recorded and the earlier readings belong to the previous cycle.{' '}
+          {resetInputId && <a href={`#${resetInputId}`}>Check the last reset date</a>}
+          {resetInputId && onEditResetTime && ' · '}
+          {onEditResetTime && <button type="button" className={styles.linkButton} onClick={onEditResetTime}>Set the reset time</button>}
         </p>
       )}
       <div className={styles.overview}>

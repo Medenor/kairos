@@ -242,6 +242,7 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
   const [open, setOpen] = useState(() => svc.quotas.some((q) => !isReading(quotaState[q.id])))
 
   const resetInputId = useId()
+  const editAction = actions.find(({ label }) => label === 'Edit')
   const resetDate = quotaState[RESET_DATE_KEY]
   const { resetType, resetTime, resetTimeZone, quotas } = svc
   const nowMs = Number(now)
@@ -292,7 +293,7 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
               now={now}
               pace={paceLabel(pace.get(q.id), q, quotaState[q.id], now)}
             />
-            {open && pace.has(q.id) && <WeeklyQuotaPace label={q.label} pace={pace.get(q.id)} resetInputId={resetInputId} />}
+            {open && pace.has(q.id) && <WeeklyQuotaPace label={q.label} pace={pace.get(q.id)} resetInputId={resetInputId} onEditResetTime={editAction && !editAction.disabled ? editAction.onClick : undefined} />}
           </div>
         ))}
 

@@ -27,11 +27,23 @@
   color: var(--color-amber-text);
 }
 
-.drop a {
+.drop a,
+.linkButton {
   color: inherit;
 }
 
-.drop a:focus-visible {
+.linkButton {
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.drop a:focus-visible,
+.linkButton:focus-visible {
   outline: 2px solid var(--color-text);
   outline-offset: 2px;
 }

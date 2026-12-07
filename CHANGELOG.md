@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Weekly pace chart: the latest reading is a filled dot with a ring and its value, instead of a hollow dot that read as uncertain. Small text across the dashboard is at least 12px.
 - Weekly pace chart: the x axis shows the days of the cycle (1 to 7) and names its reset dates, and the latest reading states its day ("day 4 of 7"). Every date the dashboard prints now uses the numeric format of the date input, including "Next reset", the pace table and the reset history.
-- Weekly pace: when usage falls by 20 points or more inside the current cycle, the chart says so and links to the last reset date, since a reading is wrong or the quota reset later than recorded.
+- Weekly pace: when usage falls by 20 points or more inside the current cycle, the chart says so, since a reading is wrong or the quota reset later than recorded. It links to the last reset date and to the provider's reset time.
 
 - Dashboard hierarchy: the task picker and the recommendation come first, then the providers. A provider is a collapsible card: collapsed it is a glance (status and one read-only line per quota), opened it holds the quota inputs, "Still current", reset tracking and actions. A card with an unread quota starts opened.
 - Readings state their direction ("62% used", "18% left") and gauges always draw the share used. A currency balance is shown as an amount and a state, with no invented percentage; the recommendation reason says "Credit above its low-balance level" instead of "20% consumed".

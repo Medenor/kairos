@@ -226,6 +226,8 @@ test('a fall inside the current cycle explains itself and links to the reset dat
   const dropped = paceFixture(2, { open: true, earlier: 53 })
   assert.match(dropped, /Usage fell from 53% to 2% within this cycle\./)
   assert.match(dropped, /<a href="#[^"]+">Check the last reset date<\/a>/)
+  assert.match(dropped, /earlier readings belong to the previous cycle/)
+  assert.match(dropped, /<button type="button" class="[^"]*">Set the reset time<\/button>/)
   assert.doesNotMatch(paceFixture(47, { open: true, earlier: 40 }), /Usage fell/)
 })
 
