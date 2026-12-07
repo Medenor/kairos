@@ -48,12 +48,12 @@
   fill: currentColor;
 }
 
-.grid, .even, .usual {
+.grid, .even, .usual, .tick {
   fill: none;
   vector-effect: non-scaling-stroke;
 }
 
-.grid {
+.grid, .tick {
   stroke: var(--color-border-md);
 }
 

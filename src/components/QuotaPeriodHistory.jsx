@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { historyPeriods } from '../history/periods.js'
 import { RESET_DATE_KEY } from '../utils.js'
+import { dateTimeFormatter } from '../dateFormat.js'
 import styles from './WeeklyHistoryPanel.module.css'
 
 const PAGE_SIZE = 53
@@ -95,9 +96,7 @@ export default function QuotaPeriodHistory({ provider, readings, state, now, onC
   const results = historyPeriods(cycleDays ? { ...options, ...schedule } : options)
   const periods = results.slice(0, PAGE_SIZE)
 
-  const formatter = new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium', timeStyle: 'short', timeZone: currentCycle?.timeZone,
-  })
+  const formatter = dateTimeFormatter(currentCycle?.timeZone)
   const zoneLabel = currentCycle?.timeZone ?? formatter.resolvedOptions().timeZone
   const quotas = new Map(readings.map((reading) => [reading.quotaId, reading.label]))
   for (const quota of provider?.quotas ?? []) quotas.set(quota.id, quota.label)

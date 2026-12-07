@@ -9,6 +9,7 @@ import { createServer } from 'vite'
 import { toRuntimeServices } from './providers/runtime.js'
 import { sampleCatalogue, sampleServices, sampleState, WEEKLY_ID } from './providers/fixtures/sampleProviders.js'
 import { draftFromProvider } from './components/providerDraft.js'
+import { dateTimeFormatter } from './dateFormat.js'
 
 let vite
 let ProviderManager
@@ -202,9 +203,13 @@ test('expanded weekly pace renders the points, references, equivalent and both e
   assert.match(supported, /47% used vs 30% usual/)
   assert.match(supported, /<td>47%<\/td><td>30%<\/td>/)
   assert.match(supported, /Quota used/)
+  assert.match(supported, /Latest reading on day 2 of 7 · 3 usable weeks\./)
+  assert.match(supported, /Reset \d{1,2}[/.-]\d{1,2}</)
+  assert.match(supported, /Next reset \d{1,2}[/.-]\d{1,2}</)
+  assert.equal((supported.match(/<line class="[^"]*tick/g) ?? []).length, 8)
   assert.match(supported, /Latest reading/)
   const earlyOnly = paceFixture(47, { open: true, shortHistory: true })
-  assert.match(earlyOnly, /Latest reading · 2 usable weeks. At least 3 are needed/)
+  assert.match(earlyOnly, /Latest reading on day 3 of 7 · 2 usable weeks. At least 3 are needed/)
   assert.match(earlyOnly, /<polyline/)
   assert.match(earlyOnly, /Even pace spreads usage evenly/)
   assert.match(earlyOnly, /The usual line ends where fewer than 3 past weeks/)
@@ -268,7 +273,7 @@ test('chart reading times use and name the provider reset time zone', () => {
   const timeZone = 'America/Los_Angeles'
   const markup = paceFixture(47, { open: true, zone: timeZone })
   const readAt = new Date(paceStart + 24 * hourMs)
-  const expected = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short', timeZone }).format(readAt)
+  const expected = dateTimeFormatter(timeZone).format(readAt)
   assert.ok(markup.includes(`>${expected}</time>`), expected)
   assert.match(markup, /Reading times are shown in America\/Los_Angeles\./)
 })

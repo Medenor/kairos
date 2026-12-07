@@ -137,3 +137,10 @@ test('reports the largest fall, and ignores falls in past weeks', () => {
   const pastDrop = [at(-1, 8, 70), at(-1, 30, 5), at(0, 8, 10)]
   assert.equal(chartPace(compare(pastDrop)).drop, null)
 })
+
+test('carries the current cycle boundaries so the chart can name its reset dates', () => {
+  const result = compare([at(0, 12, 10)])
+  assert.equal(result.cycle.start, '2026-03-23T00:00:00.000Z')
+  assert.equal(result.cycle.end, '2026-03-30T00:00:00.000Z')
+  assert.deepEqual(chartPace(result).cycle, result.cycle)
+})

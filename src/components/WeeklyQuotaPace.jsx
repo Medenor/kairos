@@ -1,11 +1,15 @@
 import { useId, useMemo } from 'react'
 import { chartPace } from '../history/pace'
+import { CYCLE_DAYS } from '../providers/schema'
+import { dateTimeFormatter, shortDayFormatter } from '../dateFormat'
 import styles from './WeeklyQuotaPace.module.css'
 
 const percentage = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 })
 const pct = (value) => `${percentage.format(value)}%`
 const x = (position) => 54 + position * 258
 const y = (usedPct) => 130 - usedPct * 1.18
+const DAYS = CYCLE_DAYS.weekly
+const DAY_INDEXES = Array.from({ length: DAYS }, (_, day) => day)
 
 function PaceTable({ points, series, caption, dateTime }) {
   const showsReadings = series === 'Reading'
@@ -36,12 +40,14 @@ function PaceTable({ points, series, caption, dateTime }) {
 
 export default function WeeklyQuotaPace({ label, pace, resetInputId }) {
   const titleId = useId()
-  const { currentPoints, usualSegments, drop, latestComparison, timeZone } = useMemo(() => chartPace(pace), [pace])
+  const { currentPoints, usualSegments, drop, latestComparison, timeZone, cycle } = useMemo(() => chartPace(pace), [pace])
   // Reading times use the provider's reset time zone, like quota history, and the zone is named.
-  const dateTime = useMemo(() => new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short', timeZone }), [timeZone])
+  const dateTime = useMemo(() => dateTimeFormatter(timeZone), [timeZone])
+  const dayLabel = useMemo(() => shortDayFormatter(timeZone), [timeZone])
   const zoneLabel = timeZone ?? dateTime.resolvedOptions().timeZone
   const count = latestComparison?.usableWeeks
   const latest = currentPoints.at(-1)
+  const latestDay = latest && Math.min(DAYS, Math.floor(latest.position * DAYS) + 1)
   const usualEnd = usualSegments.at(-1)?.at(-1).position
   const usualEndsEarly = usualEnd !== undefined && usualEnd < 1
   return (
@@ -60,7 +66,7 @@ export default function WeeklyQuotaPace({ label, pace, resetInputId }) {
               <p className={styles.comparison}>
                 {pct(latest.usedPct)} used{latest.usualPct !== null && ` vs ${pct(latest.usualPct)} usual`}
               </p>
-              <p>Latest reading · {count} usable {count === 1 ? 'week' : 'weeks'}.{
+              <p>Latest reading on day {latestDay} of {DAYS} · {count} usable {count === 1 ? 'week' : 'weeks'}.{
                 latest.usualPct === null && ' At least 3 are needed for a verdict.'
               }</p>
             </>
@@ -70,7 +76,7 @@ export default function WeeklyQuotaPace({ label, pace, resetInputId }) {
         </div>
         <div className={styles.visual}>
           <p className={styles.axisLabel} aria-hidden="true">Quota used</p>
-          <svg className={styles.plot} viewBox="0 0 324 158" aria-hidden="true">
+          <svg className={styles.plot} viewBox="0 0 324 178" aria-hidden="true">
             {[0, 50, 100].map((value) => (
               <g key={value}>
                 <line className={styles.grid} x1={x(0)} x2={x(1)} y1={y(value)} y2={y(value)} />
@@ -86,8 +92,15 @@ export default function WeeklyQuotaPace({ label, pace, resetInputId }) {
               <circle className={index === currentPoints.length - 1 ? styles.latest : styles.reading}
                 key={index} cx={x(position)} cy={y(usedPct)} r={index === currentPoints.length - 1 ? 5 : 3.8} />
             ))}
-            <text x={x(0)} y="151">Reset</text>
-            <text x={x(1)} y="151" textAnchor="end">Next reset</text>
+            {DAY_INDEXES.map((day) => (
+              <g key={day}>
+                <line className={styles.tick} x1={x(day / DAYS)} x2={x(day / DAYS)} y1={y(0)} y2={y(0) + 4} />
+                <text x={x((day + 0.5) / DAYS)} y="150" textAnchor="middle">{day + 1}</text>
+              </g>
+            ))}
+            <line className={styles.tick} x1={x(1)} x2={x(1)} y1={y(0)} y2={y(0) + 4} />
+            <text x={x(0)} y="170">{cycle ? `Reset ${dayLabel.format(new Date(cycle.start))}` : 'Reset'}</text>
+            <text x={x(1)} y="170" textAnchor="end">{cycle ? `Next reset ${dayLabel.format(new Date(cycle.end))}` : 'Next reset'}</text>
           </svg>
           <ul className={styles.legend} aria-label="Chart legend">
             {currentPoints.length > 1 && <li className={styles.readingKey}>Earlier readings</li>}

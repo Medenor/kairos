@@ -76,7 +76,7 @@ export function weeklyPaces({ resetDate, resetTime, resetTimeZone, now, readings
     readings: readings.filter((reading) => quotaIds.has(reading.quotaId) && percentageReading(reading)),
   })
   if (!periods.length) return result
-  const { timeZone } = periods[0]
+  const { timeZone, start, end } = periods[0]
 
   const groups = new Map([...quotaIds].map((id) => [id, { currentPoints: [], weeks: [] }]))
   for (const period of periods) {
@@ -105,7 +105,7 @@ export function weeklyPaces({ resetDate, resetTime, resetTimeZone, now, readings
     }
   }
   for (const [id, { currentPoints, weeks }] of groups) {
-    result.set(id, { currentPoints, weeks, latestComparison: latestComparison(currentPoints, weeks, now), timeZone })
+    result.set(id, { currentPoints, weeks, latestComparison: latestComparison(currentPoints, weeks, now), timeZone, cycle: { start, end } })
   }
   return result
 }
@@ -148,7 +148,7 @@ export function largestDrop(points) {
   return drop && { from: drop.from, to: drop.to }
 }
 
-export function chartPace({ currentPoints, weeks, latestComparison, timeZone }) {
+export function chartPace({ currentPoints, weeks, latestComparison, timeZone, cycle }) {
   const usualSegments = []
   let start = 0
   while (start < 1) {
@@ -168,5 +168,6 @@ export function chartPace({ currentPoints, weeks, latestComparison, timeZone }) 
     drop: largestDrop(currentPoints),
     latestComparison,
     timeZone,
+    cycle,
   }
 }
