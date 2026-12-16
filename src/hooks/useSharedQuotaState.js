@@ -126,7 +126,8 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
         setSyncStatus('connecting')
         const storedWorkspace = workspaceId || localStorage.getItem(FALLBACK_WORKSPACE_KEY)
         const selectedWorkspace =
-          storedWorkspace || (await getDefaultWorkspace().then((ws) => ws.id).catch(() => ''))
+          storedWorkspace || (await getDefaultWorkspace())?.id
+        if (!mounted) return
 
         if (!selectedWorkspace) {
           setSyncStatus('offline')
@@ -164,7 +165,7 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
         setSyncMessage('Connected')
       } catch (error) {
         if (!mounted) return
-        setSyncStatus('offline')
+        setSyncStatus(error.code === 'SHARED_BACKEND_UNREACHABLE' ? 'offline' : 'error')
         setSyncMessage(error.message)
       }
     }
@@ -219,7 +220,7 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
           setSyncMessage('Synced')
         }
       } catch (error) {
-        setSyncStatus('error')
+        setSyncStatus(error.code === 'SHARED_BACKEND_UNREACHABLE' ? 'offline' : 'error')
         setSyncMessage(error.message)
       } finally {
         syncInFlightRef.current = false
@@ -277,7 +278,7 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
           setSyncMessage('Conflict detected. Pulling latest changes.')
           await refreshSync(false)
         } else {
-          setSyncStatus('error')
+          setSyncStatus(error.code === 'SHARED_BACKEND_UNREACHABLE' ? 'offline' : 'error')
           setSyncMessage(error.message)
         }
       }
@@ -323,7 +324,7 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
           setSyncMessage('Conflict detected. Pulling latest changes.')
           await refreshSync(false)
         } else {
-          setSyncStatus('error')
+          setSyncStatus(error.code === 'SHARED_BACKEND_UNREACHABLE' ? 'offline' : 'error')
           setSyncMessage(error.message)
         }
       }
@@ -466,7 +467,7 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
         setSyncMessage('Conflict detected. Pulling latest changes.')
         await refreshSync(false)
       } else {
-        setSyncStatus('error')
+        setSyncStatus(error.code === 'SHARED_BACKEND_UNREACHABLE' ? 'offline' : 'error')
         setSyncMessage(error.message)
       }
     }
