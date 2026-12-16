@@ -14,6 +14,7 @@ import {
 import WeeklyQuotaPace from './WeeklyQuotaPace'
 import { NUMERIC_DATE, formatCalendarDay } from '../dateFormat'
 import { USUAL_THRESHOLD_PTS, weeklyPaces } from '../history/pace'
+import { readingsForPace } from '../history/currentReadings'
 import { historyPeriods } from '../history/periods'
 import { formatQuotaAge } from '../surplus/quotaAge'
 import styles from './ServiceCard.module.css'
@@ -250,8 +251,8 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
     ? quotas.filter((q) => q.showWeeklyTrend === true && q.type !== 'currency').map((q) => q.id)
     : []), [resetType, quotas])
   const pace = useMemo(() => weeklyPaces({
-    resetDate, resetTime, resetTimeZone, now: nowMs, readings, quotaIds: trendQuotas,
-  }), [resetDate, resetTime, resetTimeZone, nowMs, readings, trendQuotas])
+    resetDate, resetTime, resetTimeZone, now: nowMs, readings: readingsForPace(svc, quotaState, readings, nowMs), quotaIds: trendQuotas,
+  }), [resetDate, resetTime, resetTimeZone, nowMs, readings, trendQuotas, svc, quotaState])
   const needsReset = trendQuotas.size > 0 && !pace.size
 
   return (

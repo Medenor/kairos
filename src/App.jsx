@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSharedQuotaState } from './hooks/useSharedQuotaState'
 import { useCatalogue } from './hooks/useCatalogue'
 import { useReadingHistory } from './hooks/useReadingHistory'
+import { currentReadings } from './history/currentReadings'
 import { readingWrites } from './providers/stateEffects'
 import { useNow } from './hooks/useNow'
 import TaskPicker from './components/TaskPicker'
@@ -51,9 +52,8 @@ export default function App() {
   const providers = catalogue.runtimeProviders
   const removed = catalogue.removedTombstones
   const {
-    state,
+    state: liveState,
     updateQuota: updateLiveQuota,
-    confirmQuotas: confirmLiveQuotas,
     applyStateEffects,
     resetAll,
     refreshSync,
@@ -68,6 +68,10 @@ export default function App() {
   // Refreshed when readings change too: one captured or synced since the last tick is not in the future.
   const now = useNow({ refreshKey: history.readings })
 
+  const workspaceReadings = history.workspace === (workspaceId || '') ? history.readings : undefined
+  const state = useMemo(() => currentReadings(liveState, providers, workspaceReadings ?? [], now),
+    [liveState, providers, workspaceReadings, now])
+
   function updateQuota(providerId, key, value) {
     const stamp = new Date()
     history.capture(providers.find((provider) => provider.id === providerId), readingWrites(providerId, key, value, stamp))
@@ -78,9 +82,14 @@ export default function App() {
     const provider = providers.find((item) => item.id === providerId)
     const stamp = new Date()
     if (provider) {
-      history.capture(provider, provider.quotas.flatMap(({ id }) => readingWrites(providerId, id, state[providerId]?.[id], stamp)))
+      const writes = provider.quotas.flatMap(({ id }) => {
+        const value = state[providerId]?.[id]
+        if (!Number.isFinite(value)) return []
+        updateLiveQuota(providerId, id, value, stamp)
+        return readingWrites(providerId, id, value, stamp)
+      })
+      history.capture(provider, writes)
     }
-    confirmLiveQuotas(providerId, stamp)
   }
 
   const [selectedTask, setSelectedTask] = useState(null)
@@ -141,7 +150,7 @@ export default function App() {
                 stored={catalogue.catalogue.providers}
                 state={state}
                 runs={surplus.runs}
-                readings={history.workspace === (workspaceId || '') ? history.readings : undefined}
+                readings={workspaceReadings}
                 now={now}
                 onUpdateQuota={updateQuota}
                 onConfirmQuotas={confirmQuotas}
