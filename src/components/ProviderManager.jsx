@@ -155,6 +155,16 @@ export default function ProviderManager({
 
       {providers.length === 0 && !adding && <EmptyState onAdd={() => setAdding(true)} />}
 
+      {adding ? (
+        <ProviderForm mode="create" onSubmit={submitAdd} onCancel={() => setAdding(false)} />
+      ) : (
+        providers.length > 0 && (
+          <button type="button" className={styles.addButton} onClick={() => setAdding(true)}>
+            Add provider
+          </button>
+        )
+      )}
+
       {providers.map((svc, index) => {
         if (editingId === svc.id && stored[svc.id]) {
           return (
@@ -192,15 +202,6 @@ export default function ProviderManager({
         )
       })}
 
-      {adding ? (
-        <ProviderForm mode="create" onSubmit={submitAdd} onCancel={() => setAdding(false)} />
-      ) : (
-        providers.length > 0 && (
-          <button type="button" className={styles.addButton} onClick={() => setAdding(true)}>
-            Add provider
-          </button>
-        )
-      )}
       {children}
     </div>
   )

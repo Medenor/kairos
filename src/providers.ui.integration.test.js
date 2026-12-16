@@ -51,17 +51,17 @@ const manager = (over = {}) => {
 
 test('no provider: an explanatory empty state invites a first provider and no card is shown (US1-1)', () => {
   const markup = manager({ providers: [], stored: {}, state: {} })
-  assert.match(markup, /No provider yet/)
+  assert.match(markup, /Start tracking your quotas/)
   assert.match(markup, /Add your first provider/)
   assert.doesNotMatch(markup, /Alpha Weekly|Beta Monthly|Claude|ChatGPT|Copilot|OpenRouter|Kilocode/)
-  assert.match(h(EmptyState, { onAdd() {} }), /does not ship a provider list/)
+  assert.match(h(EmptyState, { onAdd() {} }), /enter its latest reading/)
 })
 
 test('declared providers are shown as cards with Edit, Duplicate, Move and Delete actions and no former provider appears', () => {
   const markup = manager()
   for (const name of ['Alpha Weekly', 'Beta Monthly', 'Gamma Credits']) assert.match(markup, new RegExp(name))
   for (const label of ['Edit', 'Duplicate', 'Move up', 'Move down', 'Delete']) assert.match(markup, new RegExp(`>${label}<`))
-  assert.match(markup, />Add provider</)
+  assert.ok(markup.indexOf('>Add provider<') < markup.indexOf('Alpha Weekly'))
   assert.match(markup, /20\.00€\/mo/)
   assert.match(markup, /Weekly reset/)
   assert.match(markup, /Monthly reset/)
@@ -128,7 +128,7 @@ test('the delete dialog names the provider, says what is removed and kept, and w
 test('the recommendation box shows the three distinct empty messages and a reasoned pick (US2)', () => {
   const services = sampleServices()
   const state = sampleState()
-  assert.match(h(RecoBox, { task: null, providers: services, state, now: NOW }), /Select a task type/)
+  assert.match(h(RecoBox, { task: null, providers: services, state, now: NOW }), /Select a task to get a recommendation/)
   assert.match(h(RecoBox, { task: 'coding_hard', providers: [], state: {}, now: NOW }), /No provider declared: add one/)
   assert.match(h(RecoBox, { task: 'daily_chat', providers: services.map((s) => ({ ...s, fits: {} })), state, now: NOW }), /No provider is suited to/)
   const pick = h(RecoBox, { task: 'coding_hard', providers: services, state, now: NOW })

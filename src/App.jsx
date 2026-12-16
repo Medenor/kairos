@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSharedQuotaState } from './hooks/useSharedQuotaState'
 import { useCatalogue } from './hooks/useCatalogue'
 import { useReadingHistory } from './hooks/useReadingHistory'
@@ -22,7 +22,31 @@ import { globalSwitchState, pruneProvider } from './surplus/policy'
 import { surplusProblems } from './providers/surplusProfile'
 import styles from './App.module.css'
 
+const pages = [
+  { id: 'quotas', title: 'Quotas', description: 'Check remaining capacity and record your latest readings.' },
+  { id: 'history', title: 'History', description: 'Review how quota usage changes over time.' },
+  { id: 'surplus', title: 'Surplus', description: 'Plan work for capacity that may expire unused.' },
+  { id: 'settings', title: 'Settings', description: 'Manage automation, sync and workspace data.' },
+]
+
 export default function App() {
+  const [page, setPage] = useState(pages[0])
+  const heading = useRef(null)
+
+  const focusPage = useRef(false)
+  useEffect(() => {
+    if (!focusPage.current) return
+    focusPage.current = false
+    heading.current.focus()
+    window.scrollTo(0, 0)
+  }, [page])
+
+  function navigate(nextPage) {
+    if (nextPage.id === page.id) return
+    focusPage.current = true
+    setPage(nextPage)
+  }
+
   const catalogue = useCatalogue()
   const providers = catalogue.runtimeProviders
   const removed = catalogue.removedTombstones
@@ -88,119 +112,142 @@ export default function App() {
   return (
     <div className={styles.app}>
       <header className={styles.header}>
-        <div className={styles.titleRow}>
-          <img src="/logo_squared.webp" className={styles.logo} alt="Kairos Logo" />
-          <h1 className={styles.title}>Kairos - AI Quota Router</h1>
+        <div className={styles.brand}>
+          <img src="/logo_squared.webp" className={styles.logo} alt="" />
+          Kairos
         </div>
-        <p className={styles.subtitle}>Update your quotas on the fly — get a routing recommendation instantly.</p>
+        <nav className={styles.nav} aria-label="Workspace">
+          {pages.map((item) => (
+            <button key={item.id} type="button" aria-current={page.id === item.id ? 'page' : undefined}
+              onClick={() => navigate(item)}>
+              {item.title}
+            </button>
+          ))}
+        </nav>
+        <span className={styles.workspace}>{workspaceId ? 'Shared workspace' : 'On this device'}</span>
       </header>
 
-      <section>
-        <h2 className={styles.sectionLabel}>What are you about to do?</h2>
-        <TaskPicker selected={selectedTask} onSelect={setSelectedTask} />
-      </section>
+      <main className={styles.main}>
+        <div className={styles.pageHeading}>
+          <h1 ref={heading} tabIndex={-1}>{page.title}</h1>
+          <p className={styles.subtitle}>{page.description}</p>
+        </div>
 
-      <section aria-live="polite">
-        <h2 className={styles.sectionLabel}>Recommendation</h2>
-        <RecoBox task={selectedTask} providers={providers} state={state} now={now} />
-      </section>
+        <div hidden={page.id !== 'quotas'}>
+          <div className={styles.dashboard}>
+            <section aria-label="Providers">
+              <ProviderManager
+                providers={providers}
+                stored={catalogue.catalogue.providers}
+                state={state}
+                runs={surplus.runs}
+                readings={history.workspace === (workspaceId || '') ? history.readings : undefined}
+                now={now}
+                onUpdateQuota={updateQuota}
+                onConfirmQuotas={confirmQuotas}
+                onAdd={handleAddProvider}
+                onUpdate={handleUpdateProvider}
+                onDelete={handleDeleteProvider}
+                onDuplicate={handleDuplicateProvider}
+                onReorder={catalogue.reorderProviders}
+                notices={{
+                  conflicts: catalogue.conflicts,
+                  invalid: catalogue.invalid,
+                  nameConflicts: catalogue.nameConflicts,
+                  removedElsewhere: catalogue.removedElsewhere,
+                }}
+                onResolveConflict={catalogue.resolveConflict}
+                onDismissRemoved={catalogue.dismissRemovedNotice}
+              />
+            </section>
+            <aside className={styles.routing} aria-labelledby="routing-title">
+              <h2 id="routing-title">Choose a provider for a task</h2>
+              <TaskPicker selected={selectedTask} onSelect={setSelectedTask} />
+              <div aria-live="polite">
+                <RecoBox task={selectedTask} providers={providers} state={state} now={now} />
+              </div>
+            </aside>
+          </div>
+        </div>
 
-      <section>
-        <h2 className={styles.sectionLabel}>Providers</h2>
-        <ProviderManager
-          providers={providers}
-          stored={catalogue.catalogue.providers}
-          state={state}
-          runs={surplus.runs}
-          readings={history.workspace === (workspaceId || '') ? history.readings : undefined}
-          now={now}
-          onUpdateQuota={updateQuota}
-          onConfirmQuotas={confirmQuotas}
-          onAdd={handleAddProvider}
-          onUpdate={handleUpdateProvider}
-          onDelete={handleDeleteProvider}
-          onDuplicate={handleDuplicateProvider}
-          onReorder={catalogue.reorderProviders}
-          notices={{
-            conflicts: catalogue.conflicts,
-            invalid: catalogue.invalid,
-            nameConflicts: catalogue.nameConflicts,
-            removedElsewhere: catalogue.removedElsewhere,
-          }}
-          onResolveConflict={catalogue.resolveConflict}
-          onDismissRemoved={catalogue.dismissRemovedNotice}
-        />
-      </section>
-
-      <section className={styles.historySection}>
-        <WeeklyHistoryPanel
-          providers={providers}
-          removedProviders={removed}
-          catalogue={catalogue.catalogue}
-          weeklyHistory={weeklyHistory}
-          readingHistory={history}
-          state={state}
-          now={new Date()}
-          onRefresh={() => {
-            refreshWeeklyHistory()
-            history.refresh()
-          }}
-          getProviderHistory={getProviderHistory}
-        />
-      </section>
-
-      <section>
-        <h2 className={styles.sectionLabel}>Expiring surplus</h2>
-        <SurplusNotice
-          evaluation={surplus.evaluation}
-          ideas={surplus.ideas}
-          services={providers}
-          now={now}
-          onMarkLaunched={surplus.markLaunchedManually}
-          onConfirmQuotas={confirmQuotas}
-          lease={surplus.lease}
-        />
-      </section>
-
-      <section>
-        <h2 className={styles.sectionLabel}>Idea queue</h2>
-        {!surplus.sharedMode && (
-          <p className={styles.subtitle}>
-            The queue works on this device. Automatic runs need shared mode and are unavailable until a workspace is set.
-          </p>
-        )}
-        <IdeaCapture onAdd={surplus.addIdea} sharedMode={surplus.sharedMode} />
-        <IdeaQueue
-          ideas={surplus.ideas}
-          invalid={surplus.invalid}
-          lease={surplus.lease}
-          actions={{
-            updateIdea: surplus.updateIdea,
-            reorder: surplus.reorder,
-            archiveIdea: surplus.archiveIdea,
-            deleteIdea: surplus.deleteIdea,
-            requestApproval: surplus.requestApproval,
-          }}
-        />
-      </section>
-
-      {/* Run results only exist once a run or a reset cycle was recorded: no empty panel before then. */}
-      {(surplus.runs?.length > 0 || surplus.cycles?.length > 0) && (
-        <section>
-          <h2 className={styles.sectionLabel}>Run results</h2>
-          <RunReview runs={surplus.runs} ideas={surplus.ideas} onDecision={surplus.decideRun} services={providers} catalogue={catalogue.catalogue} />
-          <CycleSummary cycles={surplus.cycles} runs={surplus.runs} services={providers} catalogue={catalogue.catalogue} now={now} />
+        <section hidden={page.id !== 'history'} aria-label="Quota history">
+          <WeeklyHistoryPanel
+            providers={providers}
+            removedProviders={removed}
+            catalogue={catalogue.catalogue}
+            weeklyHistory={weeklyHistory}
+            readingHistory={history}
+            state={state}
+            now={new Date()}
+            onRefresh={() => {
+              refreshWeeklyHistory()
+              history.refresh()
+            }}
+            getProviderHistory={getProviderHistory}
+          />
         </section>
-      )}
 
-      {/* Set-and-forget controls live behind one disclosure so they never compete with the recommendation. */}
-      <section>
-        <details className={styles.automation}>
-          <summary className={styles.automationSummary}>
-            <span className={styles.automationTitle}>Automation and data</span>
-            <span className={styles.automationHint}>Surplus settings{workspaceId ? ', migration, backups' : ''}</span>
-          </summary>
-          <div className={styles.automationBody}>
+        <div hidden={page.id !== 'surplus'} className={styles.stack}>
+          <section>
+            <h2 className={styles.sectionLabel}>Expiring surplus</h2>
+            <SurplusNotice
+              evaluation={surplus.evaluation}
+              ideas={surplus.ideas}
+              services={providers}
+              now={now}
+              onMarkLaunched={surplus.markLaunchedManually}
+              onConfirmQuotas={confirmQuotas}
+              lease={surplus.lease}
+            />
+          </section>
+
+          <section>
+            <h2 className={styles.sectionLabel}>Idea queue</h2>
+            {!surplus.sharedMode && (
+              <p className={styles.subtitle}>
+                The queue works on this device. Automatic runs need shared mode and are unavailable until a workspace is set.
+              </p>
+            )}
+            <IdeaCapture onAdd={surplus.addIdea} sharedMode={surplus.sharedMode} />
+            <IdeaQueue
+              ideas={surplus.ideas}
+              invalid={surplus.invalid}
+              lease={surplus.lease}
+              actions={{
+                updateIdea: surplus.updateIdea,
+                reorder: surplus.reorder,
+                archiveIdea: surplus.archiveIdea,
+                deleteIdea: surplus.deleteIdea,
+                requestApproval: surplus.requestApproval,
+              }}
+            />
+          </section>
+
+          {/* Run results only exist once a run or a reset cycle was recorded: no empty panel before then. */}
+          {(surplus.runs?.length > 0 || surplus.cycles?.length > 0) && (
+            <section>
+              <h2 className={styles.sectionLabel}>Run results</h2>
+              <RunReview runs={surplus.runs} ideas={surplus.ideas} onDecision={surplus.decideRun} services={providers} catalogue={catalogue.catalogue} />
+              <CycleSummary cycles={surplus.cycles} runs={surplus.runs} services={providers} catalogue={catalogue.catalogue} now={now} />
+            </section>
+          )}
+
+        </div>
+
+        <div hidden={page.id !== 'settings'} className={styles.stack}>
+          <section>
+            <h2 className={styles.sectionLabel}>Readings and sync</h2>
+            <SummaryBar
+              providers={providers}
+              state={state}
+              onReset={resetAll}
+              onSync={refreshSync}
+              syncStatus={syncStatus}
+              syncMessage={syncMessage}
+            />
+          </section>
+          <section>
+            <h2 className={styles.sectionLabel}>Surplus automation</h2>
             <SurplusSettings
               policy={surplus.policy}
               onUpdatePolicy={surplus.updatePolicy}
@@ -213,6 +260,9 @@ export default function App() {
               onStopAutoRuns={surplus.stopAutoRuns}
               onSetAutoRunEnabled={surplus.setAutoRunEnabled}
             />
+          </section>
+          <section>
+            <h2 className={styles.sectionLabel}>Workspace data</h2>
             {workspaceId ? (
               <>
                 <MigrationPanel workspaceId={workspaceId} />
@@ -221,18 +271,9 @@ export default function App() {
             ) : (
               <p className={styles.subtitle}>Migration and backups appear once a shared workspace is set.</p>
             )}
-          </div>
-        </details>
-      </section>
-
-      <SummaryBar
-        providers={providers}
-        state={state}
-        onReset={resetAll}
-        onSync={refreshSync}
-        syncStatus={syncStatus}
-        syncMessage={syncMessage}
-      />
+          </section>
+        </div>
+      </main>
     </div>
   )
 }
