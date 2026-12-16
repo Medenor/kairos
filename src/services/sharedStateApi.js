@@ -52,8 +52,8 @@ async function request(path, { method = 'GET', body, idempotencyKey } = {}) {
   }
 
   if (!response) {
-    const err = new Error('Request failed')
-    err.cause = networkError || null
+    const err = new Error('Cannot reach the shared backend. Readings are saved in this browser.', { cause: networkError })
+    err.code = 'SHARED_BACKEND_UNREACHABLE'
     throw err
   }
 
