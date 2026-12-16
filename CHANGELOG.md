@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [UNRELEASED]
 
+- Quota fields and weekly pace charts use the latest reading when live values and history sync at different times.
+
 - Settings shows an offline status and explains that readings are saved in the browser when the shared backend is unreachable.
 
 - Enter quota values directly; each completed edit records one reading, with validation for percentages and balances.
