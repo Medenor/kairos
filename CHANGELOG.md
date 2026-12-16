@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The Quotas workspace opens on provider readings, with Add provider at the top and routing alongside. History, Surplus and Settings have dedicated navigation.
+
 - Weekly pace chart: the latest reading is a filled dot with a ring and its value, instead of a hollow dot that read as uncertain. Small text across the dashboard is at least 12px.
 - Weekly pace chart: the x axis shows the days of the cycle (1 to 7) and names its reset dates, and the latest reading states its day ("day 4 of 7"). Every date the dashboard prints now uses the numeric format of the date input, including "Next reset", the pace table and the reset history.
 - Weekly pace: when usage falls by 20 points or more inside the current cycle, the chart says so, since a reading is wrong or the quota reset later than recorded. It links to the last reset date and to the provider's reset time.

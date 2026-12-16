@@ -119,6 +119,8 @@ npm run build      # production bundle in dist/
 
 ## Declaring your providers
 
+**Quotas** is the opening view. Choose **Update readings** on a provider to enter new values, or select a task in the routing panel for a recommendation. Use **History** for earlier readings, **Surplus** for the idea queue and run results, and **Settings** for sync, clearing readings, and automation.
+
 Kairos ships no predefined provider: on first start the dashboard is empty. Use **Add provider** to declare each AI subscription or pay-as-you-go balance you use: a name, one to eight quotas (consumed %, remaining % or a currency balance), a reset schedule (weekly, monthly, a custom number of days, or none), an optional cost, colour, flags and note, and how well it fits each of the five task types. Everything can be edited, duplicated, reordered or deleted later; deleting keeps the weekly history, marked as removed.
 
 For reset-cycle history, set **Last reset date** on the provider card. Edit the provider to set an optional reset time and time zone (for example, `Europe/Brussels`). A date-only schedule resets at local midnight. History advances from the schedule even when Kairos is closed. Changing the reset date or schedule recalculates all cycles from the retained readings. Use **Older** and **Newer** to browse the available periods, then expand a cycle’s readings and choose **Correct** to change a historical value or observation time. If a restore removes the reading you were correcting, history shows that the correction was not saved and continues syncing new readings. The provider card uses the same timed schedule as history. Routing and surplus still use date-based signals. Balance quotas show the lowest observed balance in each currency.

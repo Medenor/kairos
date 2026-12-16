@@ -270,7 +270,7 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
               </span>
             )}
             <span className={styles.toggle}>
-              <span className={styles.toggleClosed}>{trendQuotas.size ? 'Details' : 'Update'}</span>
+              <span className={styles.toggleClosed}>Update readings</span>
               <span className={styles.toggleOpen}>Done</span>
             </span>
           </div>

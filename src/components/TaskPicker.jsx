@@ -8,6 +8,7 @@ export default function TaskPicker({ selected, onSelect }) {
         <button
           key={t.id}
           className={`${styles.btn} ${selected === t.id ? styles.selected : ''}`}
+          aria-pressed={selected === t.id}
           onClick={() => onSelect(t.id)}
         >
           <span className={styles.name}>{t.name}</span>

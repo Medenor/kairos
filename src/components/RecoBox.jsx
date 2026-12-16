@@ -10,7 +10,7 @@ export default function RecoBox({ task, providers, state, now }) {
   if (!task) {
     return (
       <div className={styles.box}>
-        <p className={styles.empty}>Select a task type above to get a recommendation.</p>
+        <p className={styles.empty}>Select a task to get a recommendation.</p>
       </div>
     )
   }

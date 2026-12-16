@@ -2,7 +2,6 @@
   background: var(--color-bg);
   border: 0.5px solid var(--color-border);
   border-radius: var(--radius-lg);
-  margin-bottom: 10px;
 }
 
 /* The summary is the glance: always visible, and the control that opens the card. */
@@ -471,5 +470,63 @@
 
   .meta {
     grid-column: 2;
+  }
+}
+
+.summary:hover {
+  background: var(--color-bg-secondary);
+}
+
+.toggle {
+  padding: 5px 9px;
+  border-radius: var(--radius-md);
+  background: var(--color-select-bg);
+  color: var(--color-text);
+  text-align: center;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+}
+
+.headerEnd,
+.identity {
+  flex-wrap: wrap;
+}
+
+.identity,
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.glanceValue {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+  .headerEnd {
+    justify-content: flex-end;
+    flex: 0 0 auto;
+    max-width: 52%;
+    gap: 5px;
+  }
+
+  .identity {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 3px 8px;
+  }
+
+  .identity .meta {
+    grid-column: 2;
+  }
+
+  .summary {
+    padding-inline: 14px;
+  }
+
+  .body {
+    padding-inline: 14px;
   }
 }

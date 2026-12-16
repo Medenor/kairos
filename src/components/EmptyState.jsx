@@ -4,10 +4,9 @@ import styles from './EmptyState.module.css'
 export default function EmptyState({ onAdd }) {
   return (
     <div className={styles.box}>
-      <h2 className={styles.title}>No provider yet</h2>
+      <h2 className={styles.title}>Start tracking your quotas</h2>
       <p className={styles.text}>
-        Kairos does not ship a provider list. Declare the AI subscriptions and pay-as-you-go balances you actually
-        use, with their quotas and reset schedule, and Kairos recommends which one to use for each task.
+        Add an AI subscription or prepaid balance, then enter its latest reading.
       </p>
       <button type="button" className={styles.button} onClick={onAdd}>
         Add your first provider
