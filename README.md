@@ -14,6 +14,8 @@
 
 Quota-aware routing across the AI providers you declare: subscriptions with percentage quotas and pay-as-you-go balances. A lightweight dashboard to track your quotas and get instant routing recommendations based on what you're about to do.
 
+Latest stable release is [v0.2.0][release]. See the [changelog](CHANGELOG.md) for release history.
+
 ## Why
 
 Managing AI subscriptions means juggling different quota types — weekly resets, 5h slots, monthly request caps, and pay-as-you-go balances across several providers. Without visibility, you default to your best tool for everything and hit limits at the wrong moment.
@@ -50,13 +52,17 @@ Kairos does not know any provider in advance. On a clean profile the dashboard i
 Requires Node.js 26 or newer.
 
 ```bash
-git clone https://github.com/Medenor/kairos.git
+git clone --branch v0.2.0 https://github.com/Medenor/kairos.git
 cd kairos
 npm ci
 npm run dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173). That's all you need: the shared backend is optional.
+
+### Upgrading from the fixed-provider version
+
+Open **Quotas** and select **Add provider** to declare your subscriptions and balances. Existing weekly snapshots, runs, and cycles remain available under their former provider names. If you use the surplus runner, run `npm run runner -- allow` on each runner device to authorize the providers you want to use.
 
 ### Optional: shared backend (LAN)
 
@@ -68,6 +74,8 @@ npm run dev
 ```
 
 Or run the whole stack with Docker: `scripts/docker/run-shared.sh` (frontend `http://localhost:5273`, backend health `http://localhost:8888/health`).
+
+If the shared backend becomes unreachable, **Settings** shows an offline status and explains that readings are saved in the browser.
 
 > The shared backend is built for a trusted home network. Read [docs/SECURITY.md](docs/SECURITY.md) before exposing it.
 
@@ -131,7 +139,7 @@ Usual usage is the median of up to eight recent usable weeks at the same point i
 
 Peaks are based on timestamped readings saved after this feature was introduced. Earlier data remains available under **Weekly snapshots**.
 
-The recommendation is computed only from what you declared (fit, quota pressure, reset timing) by the generic rules in `src/routing/`; there is nothing to edit in code to add a provider. Data from the previous fixed-provider version is left untouched and not shown.
+The recommendation is computed only from what you declared (fit, quota pressure, reset timing) by the generic rules in `src/routing/`; there is nothing to edit in code to add a provider. Live readings from the fixed-provider version stay in storage. The new provider cards start with empty readings.
 
 ## Stack
 
@@ -171,7 +179,7 @@ When proposing changes, include:
 
 ### UX
 
-7. **Quick-update shortcuts** — +10% / -10% buttons on each gauge for fast updates without precise slider interaction
+7. **Quick-update shortcuts** — +10% / -10% buttons on each gauge for fast updates without typing a new value
 8. **Recommendation history** — log of the last 10 recommendations with timestamps, to review decision patterns over time
 
 ### Portability
@@ -197,3 +205,5 @@ The first iteration was prototyped through an iterative dialogue with Claude (An
 For the future, this repository will be developed using a *Spec Driven Development* approach, with extensive AI collaboration throughout the process. AI is used to build and brainstorm detailed specifications before delegating coding tasks. The development follows a collaborative process where AI handles implementation, while human oversight ensures quality through review, testing, and debugging.
 
 Transparency matters: this project reflects a comprehensive human–AI collaborative workflow from specification to deployment.
+
+[release]: https://github.com/Medenor/kairos/releases/tag/v0.2.0

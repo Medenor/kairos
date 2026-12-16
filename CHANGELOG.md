@@ -9,13 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.0] - 2026-12-16
 
-- Quota fields and weekly pace charts use the latest reading when live values and history sync at different times.
+### Upgrade notes
 
-- Settings shows an offline status and explains that readings are saved in the browser when the shared backend is unreachable.
-
-- Enter quota values directly; each completed edit records one reading, with validation for percentages and balances.
+- Declare your providers in **Quotas** after upgrading from the fixed-provider version. Existing weekly snapshots, runs, and cycles remain available and identify their former providers.
+- On each runner device, use `npm run runner -- allow` to reauthorize providers you want to run. The runner now pins permissions to a provider ID and tool.
 
 ### Changed
+
+- Enter quota values directly. Each completed edit records one reading, with validation for percentages and balances.
 
 - The Quotas workspace opens on provider readings, with Add provider at the top and routing alongside. History, Surplus and Settings have dedicated navigation.
 
@@ -94,6 +95,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Quota fields and weekly pace charts use the latest reading when live values and history sync at different times.
+- Settings shows when the shared backend is unreachable and explains that readings are saved in the browser.
 - Backend startup and migration now find `backend/.env` and the default `backend/data/kairos.db` independently of the launch directory, preventing root npm scripts from creating a second database under `backend/backend/data/`.
 - Enabling automatic runs for a service no longer switches the global switch back on after "Stop all automatic runs". Only a switch that was never set is turned on automatically; after a stop, use "Switch back on".
 - Shared-state bootstrap no longer throws "Assignment to constant variable" when the server returns quota records.
@@ -114,3 +117,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `App.module.css` and component-scoped CSS modules for styling.
 - Comprehensive `README.md` with project vision and roadmap.
 - Initial set of routing rules (replaced by the generic rules in `src/routing/` in feature 007).
+
+[UNRELEASED]: https://github.com/Medenor/kairos/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Medenor/kairos/releases/tag/v0.2.0
