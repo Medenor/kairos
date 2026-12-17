@@ -79,3 +79,20 @@ test('older pages retain daily readings for correction beyond the latest 53 peri
   assert.deepEqual(older.flatMap((period) => period.readings), [old])
   assert.equal(older.find((period) => period.readings.length).peaks[0].amount, 82)
 })
+
+test('a last reset with an hour keeps a reading taken before that hour on reset day in the closing cycle', () => {
+  const beforeReset = reading('pre', 70, '2026-12-17T09:00:00Z')
+  const afterReset = reading('post', 2, '2026-12-17T14:00:00Z')
+  const input = { cycleDays: 7, resetTimeZone: 'UTC', readings: [beforeReset, afterReset] }
+  // Last reset on 2026-12-10 at 13:00: today's reset falls at 13:00, so 09:00 is still the closing cycle.
+  const midday = historyPeriods({ ...input, resetDate: '2026-12-10T13:00', now: new Date('2026-12-17T10:00:00Z') })
+  assert.equal(midday[0].start, '2026-12-10T13:00:00.000Z')
+  assert.equal(midday[0].end, '2026-12-17T13:00:00.000Z')
+  assert.deepEqual(midday[0].readings.map(({ id }) => id), ['pre'])
+  // The hour on the anchor wins over the provider's reset time; a day-only anchor falls back to it.
+  const timed = historyPeriods({ ...input, resetDate: '2026-12-10T13:00', resetTime: '00:00', now: new Date('2026-12-17T14:30:00Z') })
+  assert.equal(timed[0].start, '2026-12-17T13:00:00.000Z')
+  assert.deepEqual(timed[0].readings.map(({ id }) => id), ['post'])
+  const dayOnly = historyPeriods({ ...input, resetDate: '2026-12-10', resetTime: '13:00', now: new Date('2026-12-17T14:30:00Z') })
+  assert.equal(dayOnly[0].start, timed[0].start)
+})

@@ -99,3 +99,11 @@ As a user, I can recognize services that do not yet have a reset date so I know 
 - The feature is scoped to per-service tracking and does not attempt to manage account-wide or organization-wide reset schedules.
 - Dates are shown in the user’s local calendar context unless a service-specific rule requires otherwise.
 - If a service has no known reset cycle, the feature can still store the last reset date but may not show a countdown.
+
+## Amendment (2026-12-17): the last reset carries an hour
+
+The reset moment is a day and an hour, not a day. A day-only value placed a reading taken on reset day before the real reset into the next cycle, which broke weekly pace and period history.
+
+- **FR-009**: The last reset MUST accept an hour (`YYYY-MM-DDTHH:mm`), read in the provider's reset time zone, or the device's when none is set. A day-only value stays valid and takes the provider's reset time, then local midnight.
+- Cycle boundaries (history, weekly pace) use that moment. Day counts (FR-003, FR-004, the "due today" edge case) still use the calendar day of the value, so a reset due later today shows as due today.
+- Still day-based, as in features 004 and 006: the recommendation countdown and the surplus runner's hard stop.

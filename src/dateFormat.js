@@ -1,7 +1,7 @@
 // Numeric day, month and year in the browser's locale, the way a native date input shows them.
 export const NUMERIC_DATE = { year: 'numeric', month: '2-digit', day: '2-digit' }
 
-// Every date the dashboard prints uses the input's wording, so "Next reset" matches "Last reset date".
+// Every date the dashboard prints uses the input's wording, so "Next reset" matches "Last reset".
 export const dayFormatter = (timeZone) => new Intl.DateTimeFormat(undefined, { ...NUMERIC_DATE, timeZone })
 
 export const dateTimeFormatter = (timeZone) => new Intl.DateTimeFormat(undefined, {

@@ -171,7 +171,7 @@ export default function ProviderForm({ initial, mode = 'create', onSubmit, onCan
 
       {draft.scheduleType !== 'none' && (
         <div className={styles.row}>
-          <Field id={id('reset-time')} label="Reset time (optional)" error={errors['schedule.resetTime']} hint="Leave blank to use local midnight.">
+          <Field id={id('reset-time')} label="Reset time (optional)" error={errors['schedule.resetTime']} hint="Used when the last reset has no hour of its own. Leave blank for local midnight.">
             <input id={id('reset-time')} type="time" className={styles.inputShort} value={draft.resetTime}
               aria-invalid={Boolean(errors['schedule.resetTime'])}
               onChange={(e) => set({ resetTime: e.target.value })} />
@@ -329,10 +329,11 @@ export default function ProviderForm({ initial, mode = 'create', onSubmit, onCan
       {confirm && (
         <div className={styles.confirmBox} role="alertdialog" aria-label="Confirm schedule change">
           <p className={styles.notice}>
-            The reset schedule changed. The recorded last reset date is {confirm.lastResetDate}. Keep it, correct it or clear it, then confirm. History will regroup readings using the updated schedule.
+            The reset schedule changed. The recorded last reset is {confirm.lastResetDate}. Keep it, correct it or clear it, then confirm. History will regroup readings using the updated schedule.
           </p>
-          <label className={styles.label} htmlFor={id('resetdate')}>Last reset date</label>
-          <input id={id('resetdate')} type="date" className={styles.inputShort} value={confirm.date ?? ''}
+          <label className={styles.label} htmlFor={id('resetdate')}>Last reset</label>
+          <input id={id('resetdate')} type="datetime-local" className={styles.inputShort}
+            value={confirm.date ? (confirm.date.includes('T') ? confirm.date : `${confirm.date}T${draft.resetTime || '00:00'}`) : ''}
             onChange={(e) => setConfirm({ ...confirm, date: e.target.value })} />
           <div className={styles.actions}>
             <button type="button" className={styles.primary}

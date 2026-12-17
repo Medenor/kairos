@@ -114,3 +114,11 @@ test('getResetInfo counts local calendar days in America/Los_Angeles at 00:30 lo
     assert.equal(getResetInfo('2026-04-16', 7, now).daysRemaining, 2)
   })
 })
+
+test('getResetInfo counts days from a last reset that carries an hour', async () => {
+  const { getResetInfo } = await import('./utils.js')
+  const info = getResetInfo('2026-12-10T13:00', 7, new Date(2026, 11, 17, 9, 0))
+  assert.equal(info.state, 'due')
+  assert.equal(info.nextResetDate, '2026-12-17')
+  assert.equal(getResetInfo('2026-12-10T25:00', 7, new Date(2026, 11, 17)).state, 'invalid')
+})
