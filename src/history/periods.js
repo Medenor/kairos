@@ -3,6 +3,16 @@ const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/
 
 export const isResetTime = (value) => typeof value === 'string' && CLOCK.test(value)
 
+const ANCHOR = /^(\d{4}-\d{2}-\d{2})(?:T(([01]\d|2[0-3]):[0-5]\d))?$/
+
+// A last-reset anchor is a calendar day with an optional wall-clock time: "2026-12-10" or "2026-12-10T17:30".
+// The time is read in the provider's reset time zone (the device's when none is set). A day-only anchor
+// takes the provider's reset time, then midnight. Returns null when the value is not an anchor.
+export function parseResetAnchor(value) {
+  const match = typeof value === 'string' ? ANCHOR.exec(value) : null
+  return match ? { date: match[1], time: match[2] ?? null } : null
+}
+
 export function isTimeZone(value) {
   if (typeof value !== 'string' || !value.trim() || /^[+-]/.test(value)) return false
   try {
@@ -48,12 +58,13 @@ function createClock(time, zone) {
 
 export function historyPeriods({ resetDate, cycleDays, resetTime, resetTimeZone, now, readings, limit = 53, offset = 0, skipEmpty = false }) {
   const calendar = !cycleDays
-  const anchorDate = calendar ? '1970-01-05' : resetDate
+  const anchorParts = calendar ? null : parseResetAnchor(resetDate)
+  const anchorDate = calendar ? '1970-01-05' : (anchorParts?.date ?? resetDate)
   const anchor = Date.parse(`${anchorDate}T00:00:00Z`)
   if (!Number.isFinite(anchor) || dateKey(anchor) !== anchorDate) return []
   const firstDay = anchor / DAY
   const length = calendar ? 7 : cycleDays
-  const clock = createClock(calendar ? null : resetTime, resetTimeZone)
+  const clock = createClock(calendar ? null : (anchorParts?.time ?? resetTime), resetTimeZone)
   const cache = new Map()
   const startDay = (index) => firstDay + index * length
   function boundary(index) {

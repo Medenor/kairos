@@ -5,7 +5,7 @@
 Represents the reset tracking data for one service.
 
 - `serviceId`: Identifier for the service being tracked.
-- `lastResetDate`: The most recent date the user entered for that service.
+- `lastResetDate`: The most recent reset the user entered for that service: `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` with the hour of the reset (amended 2026-12-17). The hour is read in the provider's reset time zone, else the device's; a day-only value uses the provider's reset time, else midnight.
 - `resetCycleDays`: The service's configured reset interval in days.
 - `nextResetDate`: Derived date based on `lastResetDate` and `resetCycleDays`.
 - `daysRemaining`: Derived whole-day countdown shown to the user.
@@ -17,7 +17,7 @@ Represents the reset tracking data for one service.
 
 ### Validation Rules
 
-- `lastResetDate` must be a valid date when present.
+- `lastResetDate` must be a valid date, with an optional valid `HH:mm`, when present. `nextResetDate` and `daysRemaining` use its day part only.
 - `resetCycleDays` must be defined for countdown display.
 - `daysRemaining` must never be negative in the displayed state.
 - If `lastResetDate` is missing, the state is considered unset rather than overdue.

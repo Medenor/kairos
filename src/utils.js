@@ -1,4 +1,5 @@
 import { resolveProviderName } from './providers/names.js'
+import { parseResetAnchor } from './history/periods.js'
 
 // Default low-balance level of a currency quota (units of its own currency). It reproduces the
 // former fixed bands: below 2 -> 85, below 5 -> 60, otherwise 20.
@@ -538,9 +539,11 @@ export function deriveProviderHistorySeries({ history, providerId, providers = [
   }
 }
 
+// Accepts "YYYY-MM-DD" and "YYYY-MM-DDTHH:mm" (a last-reset anchor with its hour): day counts use the day only.
 function parseISODateOnly(value) {
-  if (typeof value !== 'string') return null
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const anchor = parseResetAnchor(value)
+  if (!anchor) return null
+  value = anchor.date
   const date = new Date(`${value}T00:00:00Z`)
   if (Number.isNaN(date.getTime())) return null
   // V8 rolls impossible days of a short month over (2026-02-31 becomes 2026-03-03): reject them.

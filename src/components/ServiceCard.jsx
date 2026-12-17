@@ -15,12 +15,12 @@ import WeeklyQuotaPace from './WeeklyQuotaPace'
 import { NUMERIC_DATE, formatCalendarDay } from '../dateFormat'
 import { USUAL_THRESHOLD_PTS, weeklyPaces } from '../history/pace'
 import { readingsForPace } from '../history/currentReadings'
-import { historyPeriods } from '../history/periods'
+import { historyPeriods, parseResetAnchor } from '../history/periods'
 import { formatQuotaAge } from '../surplus/quotaAge'
 import styles from './ServiceCard.module.css'
 
 const pad2 = (n) => String(n).padStart(2, '0')
-const localToday = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+const localNow = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 
 const isReading = (value) => typeof value === 'number' && Number.isFinite(value)
 
@@ -183,7 +183,11 @@ export function costLabel(svc) {
 function ResetTrackingRow({ svc, quotaState, onUpdate, now, inputId }) {
   const rawResetDate = quotaState[RESET_DATE_KEY]
   const lastResetDate = typeof rawResetDate === 'string' && rawResetDate ? rawResetDate : null
-  const timedCycle = svc.resetTime && historyPeriods({
+  const anchor = parseResetAnchor(lastResetDate)
+  // The hour of the last reset, or the provider's reset time for a day-only value saved earlier.
+  const inputTime = anchor?.time ?? svc.resetTime ?? '00:00'
+  const hasTime = Boolean(anchor?.time || svc.resetTime)
+  const timedCycle = hasTime && historyPeriods({
     resetDate: lastResetDate, cycleDays: svc.resetCycleDays,
     resetTime: svc.resetTime, resetTimeZone: svc.resetTimeZone,
     now, readings: [], limit: 1,
@@ -197,7 +201,7 @@ function ResetTrackingRow({ svc, quotaState, onUpdate, now, inputId }) {
   return (
     <div className={styles.resetBlock}>
       <div className={styles.resetHeader}>
-        <label className={styles.resetLabel} htmlFor={inputId}>Last reset date</label>
+        <label className={styles.resetLabel} htmlFor={inputId}>Last reset</label>
         {!timedCycle && (
           <span className={`${styles.resetState} ${styles[`resetState_${resetInfo.state}`] || ''}`}>
             {resetInfo.label}
@@ -208,17 +212,18 @@ function ResetTrackingRow({ svc, quotaState, onUpdate, now, inputId }) {
         <input
           id={inputId}
           className={styles.resetInput}
-          type="date"
-          value={lastResetDate || ''}
-          max={localToday(now)}
-          aria-label={`Last reset date for ${svc.name}`}
+          type="datetime-local"
+          value={anchor ? `${anchor.date}T${inputTime}` : ''}
+          max={svc.resetTimeZone ? undefined : localNow(now)}
+          aria-label={`Last reset date and time for ${svc.name}`}
+          title={svc.resetTimeZone ? `Time in ${svc.resetTimeZone}` : undefined}
           onChange={(e) => onUpdate(svc.id, RESET_DATE_KEY, e.target.value || null)}
         />
         <button
           className={styles.clearBtn}
           onClick={() => onUpdate(svc.id, RESET_DATE_KEY, null)}
           disabled={!lastResetDate}
-          title="Clear last reset date"
+          title="Clear last reset"
         >
           Clear
         </button>
