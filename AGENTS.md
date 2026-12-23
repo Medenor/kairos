@@ -54,7 +54,7 @@ npm run build     # production bundle in dist/
 ```
 
 - Backend and its tests need the `sqlite3` CLI on `PATH`.
-- Do not stop, remove or replace a running `kairos` container to test something: see [git-workflow.md](docs/agents/git-workflow.md#docker-safety).
+- Do not stop, remove or replace a running `kairos` container to test something: see [git-workflow.md](docs/agents/git-workflow.md#docker-safety). To update it on request, follow [the update procedure](docs/agents/git-workflow.md#updating-the-self-hosted-container).
 - Never commit machine-specific paths (home directory with a real account name, `/private/tmp` scratchpads). Use repo-relative paths or `~`, and run `npm run lint:paths`: see [git-workflow.md](docs/agents/git-workflow.md#no-machine-specific-paths-in-commits).
 
 ## Before non-trivial work
@@ -71,7 +71,7 @@ npm run build     # production bundle in dist/
 | Frontend conventions, hooks, rules | [frontend.md](docs/agents/frontend.md) |
 | Backend conventions, SQLite access, config | [backend.md](docs/agents/backend.md) |
 | Testing conventions and how to run suites | [testing.md](docs/agents/testing.md) |
-| Git workflow and Docker safety | [git-workflow.md](docs/agents/git-workflow.md) |
+| Git workflow, Docker safety and container update | [git-workflow.md](docs/agents/git-workflow.md) |
 | Step-by-step workflow and common pitfalls | [workflow-and-pitfalls.md](docs/agents/workflow-and-pitfalls.md) |
 
 Also: [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md), [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md), [`docs/SECURITY.md`](docs/SECURITY.md), [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md), [`CHANGELOG.md`](CHANGELOG.md).

@@ -25,3 +25,20 @@ This repo is public. A path like a home directory with a real account name, or a
 ## Docker safety
 
 `docker/docker-compose.shared.yml` mounts the repo (`..:/app`) and publishes ports `8888` (backend) and `5273` (frontend). Before running `docker rm`, `docker compose down -v`, or anything that removes volumes/containers, check what the container holds (`docker ps`, `docker inspect`). A self-hosted `kairos` container (`npm run docker:run:selfhosted`) may be a live instance: do not stop, remove or replace it for a smoke test. Use a different `CONTAINER_NAME` and `HOST_PORT` instead.
+
+## Updating the self-hosted container
+
+Use this when the maintainer asks to update the running `kairos` container to the current `main`. The static frontend container holds no data: quotas live in the browser's storage for the origin (host and port). The shared backend (`kairos-shared-api`) is a separate container whose database is bind-mounted from `backend/data`.
+
+1. **Inspect first.** Run `docker ps` and `docker inspect <name>` (mounts, ports, restart policy). A container with no mounts is stateless. Never touch one with a data mount (the shared API) unless asked, and never use `docker compose down -v` or `docker volume rm`.
+2. **Update `main`** (`git checkout main && git pull`) and note the short SHA. Tag the image `<version>-<sha>` (for example `0.2.0-4a7de59`). The scripts refuse `latest`.
+3. **Build:** `npm run docker:build -- <version>-<sha>`.
+4. **Replace on the same port and policy**, so the browser origin keeps its data:
+   `HOST_PORT=8081 RESTART_POLICY=unless-stopped CONTAINER_NAME=kairos npm run docker:run:selfhosted -- <version>-<sha>`.
+   The script removes the old container, starts the new one and checks `/healthz`. Read the existing port from `docker ps` first; do not change host or port.
+5. **Verify:** `docker ps` shows the new image as healthy, and `curl` on the port returns 200. Reload the page and confirm the quotas are still there.
+6. **Roll back** by running step 4 with the previous tag. Do not prune old images right after an update.
+7. **Backend:** rebuild `kairos-shared-api` only if `backend/` changed since its image (`git diff <old-sha> HEAD -- backend`). Back up `backend/data` first and stop the server before copying the file.
+
+The local quota import (`npm run quota-import:local`) is a launcher on the device with the CLIs, not part of the container.
+
