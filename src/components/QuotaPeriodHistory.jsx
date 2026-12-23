@@ -19,9 +19,10 @@ function localInputValue(iso) {
 
 function ReadingEditor({ reading, onCorrect, onClose }) {
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
   const originalTime = localInputValue(reading.readAt)
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const timestamp = data.get('recorded')
@@ -31,11 +32,20 @@ function ReadingEditor({ reading, onCorrect, onClose }) {
       return
     }
     const value = data.get('value')
-    if (value === '' || !onCorrect(reading.id, Number(value), time.toISOString())) {
+    if (value === '') {
       setError('Enter a valid value for this reading.')
       return
     }
-    onClose()
+    setSaving(true)
+    setError('')
+    try {
+      if (await onCorrect(reading.id, Number(value), time.toISOString())) onClose()
+      else setError('The correction could not be applied. Check the reading and try again.')
+    } catch {
+      setError('The correction could not be saved. Try again.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -49,8 +59,8 @@ function ReadingEditor({ reading, onCorrect, onClose }) {
         Observed at (device time)
         <input className={styles.input} type="datetime-local" required name="recorded" defaultValue={originalTime} />
       </label>
-      <button type="submit" className={styles.button}>Save correction</button>
-      <button type="button" className={styles.button} onClick={onClose}>Cancel</button>
+      <button type="submit" className={styles.button} disabled={saving}>Save correction</button>
+      <button type="button" className={styles.button} disabled={saving} onClick={onClose}>Cancel</button>
       {error && <p className={styles.message} role="alert">{error}</p>}
     </form>
   )

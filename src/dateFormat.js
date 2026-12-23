@@ -8,6 +8,10 @@ export const dateTimeFormatter = (timeZone) => new Intl.DateTimeFormat(undefined
   ...NUMERIC_DATE, hour: 'numeric', minute: '2-digit', timeZone,
 })
 
+export const exactResetFormatter = new Intl.DateTimeFormat(undefined, {
+  ...NUMERIC_DATE, hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short',
+})
+
 // Day and month only, for chart axes where the year is the same for both ends.
 export const shortDayFormatter = (timeZone) => new Intl.DateTimeFormat(undefined, { day: '2-digit', month: '2-digit', timeZone })
 

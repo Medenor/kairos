@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [UNRELEASED]
 
+### Added
+
+- The dedicated local dashboard can import 5-hour and 7-day quota readings from configured Codex sessions and Claude Code status-line captures. Review and edit readings before saving them with their observation times and exact resets.
+
 ### Changed
 
 - The last reset is now a date and an hour on the provider card. A reading entered on reset day before the reset stays in the closing cycle, so weekly pace and history no longer treat it as the start of the next one. A date saved earlier keeps working: it uses the provider's reset time, or local midnight when none is set.

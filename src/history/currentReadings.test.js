@@ -38,3 +38,18 @@ test('pace uses a recent live reading while its history record is catching up', 
   assert.equal(history.length, 1)
   assert.equal(readingsForPace(provider, stateAt(30, newer).p_test, history).length, 1)
 })
+
+test('effective quota reset follows the selected history row including corrections and old rows', () => {
+  const key = '__reset_q_week'
+  const oldReset = '2026-12-17T12:00:00.000Z'
+  const newReset = '2026-12-18T12:00:00.000Z'
+  const state = stateAt(55, older)
+  state.p_test[key] = oldReset
+  assert.equal(currentReadings(state, [provider], [{ ...history[0], resetAt: newReset }], now).p_test[key], newReset)
+  assert.equal(currentReadings(state, [provider], history, now).p_test[key], undefined)
+  assert.equal(currentReadings(state, [provider], [], now).p_test[key], oldReset)
+  const liveMatches = stateAt(30, newer)
+  liveMatches.p_test[key] = oldReset
+  assert.equal(currentReadings(liveMatches, [provider], history, now).p_test[key], undefined)
+  assert.equal(readingsForPace(provider, { ...state.p_test, __ts_q_week: now.toISOString() }, history, now).at(-1).resetAt, oldReset)
+})

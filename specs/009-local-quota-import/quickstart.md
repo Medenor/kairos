@@ -2,6 +2,17 @@
 
 Run these scenarios after implementation on the machine hosting the CLI. Use Node.js 26 and an isolated browser profile. The commands below use synthetic data and exercise interfaces planned for this feature.
 
+## Baseline
+
+Node 26.8.1 and the SQLite CLI ran the existing suites before implementation. All 724 frontend, 32 backend and 380 runner tests passed.
+
+## Workspace isolation and recovery
+
+1. Open the dedicated launcher in two tabs on the same origin. Add a provider in one tab and confirm it appears in the second. Open an import preview in the first, then save a manual reading in the second. Confirm the preview and verify that the manual reading survives.
+2. Abort the next workspace write through browser developer tooling while confirming a valid preview. Verify the preview stays open with a retry message and the saved value, reset and history remain intact in the second tab. Retry once, then reload both tabs and verify that the same accepted readings are present.
+3. Start with a shared backend available. Open the dedicated dashboard, then add a provider, save a manual reading, import, correct history and open Settings. Inspect the network log for shared API calls and confirm the workspace has no migration or export controls. Reload without the launch fragment and verify manual entry still works and import prompts you to reopen the launcher URL.
+4. Open a normal dashboard with its configured shared backend offline. Check that the local-import explanation appears and a manual reading still saves. Restore connectivity and confirm no dedicated workspace data appears there.
+
 ## Synthetic source setup
 
 From the repository root, create a disposable preset file and a current Codex rollout.
@@ -49,7 +60,7 @@ npm run build
 npm run quota-import:local -- --config "$fixture_dir/quota-sources.json"
 ```
 
-Open the launch URL printed by the command. Use the same host and port on each launch. This dashboard has its own local catalogue. Create two providers with compatible percentage quotas and a currency quota for the mapping check.
+Open the launch URL printed by the command. Use the same host and port on each launch. This dashboard has its own local catalogue. Create two providers with compatible percentage quotas and a currency quota for the mapping check. Leave the two mapped quota values empty, or generate a new fixture observation after entering manual readings so the import is the newer reading.
 
 | Scenario | Procedure and expected outcome |
 | --- | --- |
@@ -70,3 +81,11 @@ npm run lint
 npm test
 npm run build
 ```
+
+
+## Verification results
+
+- A disposable Chromium profile exercised both real adapters with synthetic fixtures. Codex selected the newest eligible event across session directories, continued after an oversized record and reported stale and expired windows. The Claude Code capture command preserved an existing status-line display and handled full, partial and gateway-only callbacks.
+- The browser checks covered both percentage input modes, cancel, exact resets after reload, untouched currency and unrelated providers, a competing manual edit in a second tab, forced IndexedDB rollback and retry, and a historical correction that cleared its imported reset. Reload retained the workspace while requiring a fresh launch link for another read.
+- Static and offline-shared dashboards accepted manual readings and sent zero local reader requests. The dedicated dashboard sent zero provider requests, zero shared API requests and zero off-device transfers during the browser runs, including with a healthy shared backend available on loopback.
+- Host contract tests verified that rejected requests never reached source dispatch. Both adapters read synthetic fixtures with Node filesystem access limited to source code and those fixtures, and with network and child processes disabled. The fixture runs used zero credential-store reads.

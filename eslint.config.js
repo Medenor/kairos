@@ -46,7 +46,7 @@ export default [
   },
   {
     // Backend + tooling (Node)
-    files: ['backend/**/*.js', 'vite.config.js', 'eslint.config.js'],
+    files: ['backend/**/*.js', 'local-import/**/*.js', 'tests/integration/**/*.js', 'vite.config.js', 'eslint.config.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',

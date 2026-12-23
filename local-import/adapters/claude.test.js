@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import { lstat, readFile, symlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { Readable } from 'node:stream'
+import { readClaude } from './claude.js'
+import { captureClaude, captureMain } from '../capture-claude.js'
+import { NOW, at, claudeInput, makeFixture } from './fixtures.js'
+
+const preset = (root) => ({ id: 'test-claude', kind: 'claude', capturePath: join(root, 'quota.json') })
+const read = (source, now = NOW) => readClaude(source, { now })
+
+test('writes only subscription windows with timestamps, private mode and preserved fractional readings', async (t) => {
+  const source = preset(await makeFixture(t))
+  await captureClaude(source, claudeInput(0, 77.25), NOW - 1000)
+  assert.deepEqual((await read(source)).windows, {
+    '5h': { window: '5h', status: 'usable', usedPct: 0, observedAt: at(-1000), resetAt: at(3600000) },
+    '7d': { window: '7d', status: 'usable', usedPct: 77.25, observedAt: at(-1000), resetAt: at(86400000) },
+  })
+  const raw = await readFile(source.capturePath, 'utf8')
+  assert.doesNotMatch(raw, /private fixture|session_id|transcript_path/)
+  if (process.platform !== 'win32') {
+    assert.equal((await lstat(source.capturePath)).mode & 0o777, 0o600)
+  }
+})
+
+test('retains unchanged timestamps, replaces missing windows in newer partial captures, ignores gateway-only input', async (t) => {
+  const source = preset(await makeFixture(t))
+  await captureClaude(source, claudeInput(), NOW - 5000)
+  await captureClaude(source, claudeInput(10.25, 16), NOW - 4000)
+  let { windows } = await read(source)
+  assert.equal(windows['5h'].observedAt, at(-5000))
+  assert.equal(windows['7d'].observedAt, at(-4000))
+
+  await captureClaude(source, claudeInput(null, 16), NOW - 3000)
+  const expected = await read(source)
+  assert.equal(expected.windows['5h'].status, 'missing')
+  assert.equal(expected.windows['7d'].observedAt, at(-4000))
+  await captureClaude(source, { rate_limits: null, spend_limit: { used_percentage: 99 } }, NOW - 2000)
+  assert.deepEqual(await read(source), expected)
+
+  await captureClaude(source, claudeInput(11, null), NOW - 1000)
+  windows = (await read(source)).windows
+  assert.equal(windows['5h'].usedPct, 11)
+  assert.equal(windows['7d'].status, 'missing')
+})
+
+test('does not refresh an expired unchanged window or allow a delayed callback to overwrite newer data', async (t) => {
+  const source = preset(await makeFixture(t))
+  await Promise.all([
+    captureClaude(source, claudeInput(16, 17), NOW - 1000),
+    captureClaude(source, claudeInput(46, 47), NOW - 5000),
+  ])
+  const { windows } = await read(source, NOW + 3600000)
+  assert.equal(windows['5h'].status, 'expired')
+  assert.equal(windows['5h'].observedAt, at(-1000))
+  assert.equal(windows['7d'].usedPct, 17)
+  await captureClaude(source, claudeInput(16, 17), NOW + 1000)
+  assert.deepEqual((await read(source, NOW + 3600000)).windows, windows)
+})
+
+test('reports missing and incompatible capture data and ignores interrupted temporary files', async (t) => {
+  const root = await makeFixture(t)
+  const source = preset(root)
+  assert.deepEqual(await read(source), { scope: 'complete', reason: 'missing' })
+  await captureClaude(source, claudeInput(), NOW - 1000)
+  const before = await read(source)
+  await writeFile(join(root, 'quota.json.tmp-interrupted'), '{"schemaVersion":1,')
+  assert.deepEqual(await read(source), before)
+  await writeFile(source.capturePath, '{"schemaVersion":7}')
+  assert.deepEqual(await read(source), { scope: 'complete', reason: 'incompatible' })
+  await writeFile(source.capturePath, '{"schemaVersion":1,')
+  assert.deepEqual(await read(source), { scope: 'complete', reason: 'incompatible' })
+})
+
+test('refuses symlinked snapshot files and preserves their targets', async (t) => {
+  const root = await makeFixture(t)
+  const outside = await makeFixture(t)
+  const source = preset(root)
+  const outsideFile = join(outside, 'other.json')
+  await writeFile(outsideFile, 'private outside file')
+  await symlink(outsideFile, source.capturePath)
+  assert.deepEqual(await read(source), { scope: 'complete', reason: 'unreadable' })
+  await assert.rejects(() => captureClaude(source, claudeInput(), NOW))
+  assert.equal(await readFile(outsideFile, 'utf8'), 'private outside file')
+})
+
+test('status-line entry point requires a Claude source and rejects malformed or oversized input without publishing', async (t) => {
+  const root = await makeFixture(t)
+  const source = preset(root)
+  const file = join(root, 'presets.json')
+  await writeFile(file, JSON.stringify({
+    schemaVersion: 1,
+    sources: [
+      { id: source.id, kind: source.kind, label: 'Claude', capturePath: 'quota.json' },
+      { id: 'other', kind: 'codex', label: 'Codex', codexHome: 'codex' },
+    ],
+  }))
+  const options = ['--config', file, '--source']
+  const stdin = (value) => Readable.from([Buffer.from(value)])
+  await assert.rejects(() => captureMain([...options, 'other'], stdin('{}'), NOW))
+  await assert.rejects(() => captureMain([...options, source.id], stdin('{broken'), NOW))
+  await assert.rejects(() => captureMain([...options, source.id], stdin(' '.repeat(256 * 1024 + 1)), NOW))
+  assert.deepEqual(await read(source), { scope: 'complete', reason: 'missing' })
+  await captureMain([...options, source.id], stdin(JSON.stringify(claudeInput(0, 97))), NOW)
+  assert.equal((await read(source)).windows['7d'].usedPct, 97)
+})
