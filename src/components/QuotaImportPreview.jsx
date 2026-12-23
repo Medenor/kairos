@@ -14,7 +14,7 @@ const messages = {
 const sourceMessages = {
   missing: 'The configured source is missing. Check the preset path and generate a new CLI reading.',
   unreadable: 'The source could not be read. Check the preset path and file permissions.',
-  incompatible: 'The source format is unsupported. Check the preset kind and CLI setup.',
+  incompatible: 'The source format is not recognized. The CLI may have changed its output: check the preset kind, update Kairos, or report the issue. Manual entry still works.',
   no_snapshot: 'No quota snapshot was found. Use the CLI to generate a new reading.',
   scan_limited: 'The scan reached its limit before finding a reading. Generate a new CLI reading.',
   unauthorized: 'Reopen the launch URL from the terminal to authorize this tab.',

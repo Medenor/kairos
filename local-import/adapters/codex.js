@@ -18,6 +18,15 @@ function lexicallyCompare(a, b) {
   return a < b ? -1 : a > b ? 1 : 0
 }
 
+const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
+
+// A quota window written under a shape this reader does not know: a renamed container or
+// field, or a duration other than 5 hours and 7 days.
+function hasWindowLikeValue(limits) {
+  return Object.values(limits).some((value) => isObject(value) &&
+    ['window_minutes', 'used_percent', 'resets_at'].some((key) => Object.hasOwn(value, key)))
+}
+
 function parseEvent(line, now) {
   let record
   try {
@@ -25,9 +34,11 @@ function parseEvent(line, now) {
   } catch {
     return null
   }
-  if (record?.type !== 'event_msg' || record.payload?.type !== 'token_count') return null
-  const limits = record.payload.rate_limits
-  if (!limits || (limits.limit_id != null && limits.limit_id !== 'codex')) return null
+  const limits = record?.payload?.rate_limits
+  if (!isObject(limits) || (limits.limit_id != null && limits.limit_id !== 'codex')) return null
+  if (record.type !== 'event_msg' || record.payload.type !== 'token_count') {
+    return hasWindowLikeValue(limits) ? { unrecognized: true } : null
+  }
 
   const values = {}
   for (const raw of [limits.primary, limits.secondary]) {
@@ -40,7 +51,7 @@ function parseEvent(line, now) {
       }
     }
   }
-  if (!values['5h'] && !values['7d']) return null
+  if (!values['5h'] && !values['7d']) return hasWindowLikeValue(limits) ? { unrecognized: true } : null
 
   const windows = {
     '5h': normalizeObservation('5h', values['5h'], now),
@@ -158,6 +169,7 @@ export async function readCodex(
     bytes: 0,
     limited: false,
     unreadable: false,
+    unrecognized: 0,
     stopped() {
       signal?.throwIfAborted()
       const timedOut = monotonic() >= deadline
@@ -189,6 +201,10 @@ export async function readCodex(
       await scanFile(root, path, scan, (line, offset) => {
         const event = parseEvent(line, now)
         if (!event) return
+        if (event.unrecognized) {
+          scan.unrecognized += 1
+          return
+        }
         const candidate = { ...event, path, offset }
         if (event.usable && preferred(candidate, usable)) usable = candidate
         if (preferred(candidate, diagnostic)) diagnostic = candidate
@@ -204,6 +220,8 @@ export async function readCodex(
   if (selected) {
     return { scope: scan.limited || scan.unreadable ? 'limited' : 'complete', windows: selected.windows }
   }
+  // Rate-limit records exist but none has a known shape: the CLI format has likely changed.
+  if (scan.unrecognized) return { scope: scan.limited ? 'limited' : 'complete', reason: 'incompatible' }
   if (scan.limited) return { scope: 'limited', reason: 'scan_limited' }
   return { scope: 'complete', reason: scan.unreadable ? 'unreadable' : 'no_snapshot' }
 }

@@ -155,6 +155,40 @@ test('still reads the rollouts found when the entry ceiling stops the directory 
   assert.equal(result.windows['5h'].usedPct, 42)
 })
 
+test('reports an incompatible format when rate-limit records exist but none has a known shape', async (t) => {
+  const root = await makeFixture(t)
+  const renamed = (payload) => JSON.stringify({ timestamp: at(), type: 'event_msg', payload })
+  await writeRollout(root, 'drift', [
+    // Duration key renamed inside the known container.
+    rollout({ primary: { window_mins: 300, used_percent: 40, resets_at: resetSeconds() }, secondary: null }),
+    // Container renamed.
+    renamed({ type: 'token_count', rate_limits: { limit_id: 'codex', short: quota(300, 40), long: quota(10080, 60) } }),
+    // Event type renamed.
+    renamed({ type: 'usage_update', rate_limits: { limit_id: 'codex', primary: quota(300, 40) } }),
+  ].join('\n') + '\n')
+  assert.deepEqual(await read(root), { scope: 'complete', reason: 'incompatible' })
+})
+
+test('does not report drift for records that legitimately carry no quota window', async (t) => {
+  const root = await makeFixture(t)
+  await writeRollout(root, 'quiet', [
+    rollout({ bucket: 'other', primary: quota(300, 81) }),
+    rollout({ primary: null, secondary: null }),
+    JSON.stringify({ timestamp: at(), type: 'event_msg', payload: { type: 'token_count', rate_limits: null } }),
+    JSON.stringify({ timestamp: at(), type: 'event_msg', payload: { type: 'agent_message', message: 'hello' } }),
+  ].join('\n') + '\n')
+  assert.deepEqual(await read(root), { scope: 'complete', reason: 'no_snapshot' })
+})
+
+test('prefers a recognized reading over unrecognized records', async (t) => {
+  const root = await makeFixture(t)
+  await writeRollout(root, 'mixed', [
+    rollout({ timestamp: at(-1000), primary: quota(300, 33), secondary: null }),
+    rollout({ primary: { window_mins: 300, used_percent: 40 }, secondary: null }),
+  ].join('\n') + '\n')
+  assert.equal((await read(root)).windows['5h'].usedPct, 33)
+})
+
 test('distinguishes missing sessions from an empty completed scan', async (t) => {
   const root = await makeFixture(t)
   assert.deepEqual(await read(root), { scope: 'complete', reason: 'missing' })

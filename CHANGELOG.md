@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- The dedicated local dashboard can import 5-hour and 7-day quota readings from configured Codex sessions and Claude Code status-line captures. Review and edit readings before saving them with their observation times and exact resets.
+- The dedicated local dashboard can import 5-hour and 7-day quota readings from configured Codex sessions and Claude Code status-line captures. Review and edit readings before saving them with their observation times and exact resets. If a CLI changes its output format, the preview reports the source as not recognized instead of empty.
 
 ### Changed
 

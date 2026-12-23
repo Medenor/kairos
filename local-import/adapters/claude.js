@@ -55,6 +55,7 @@ export async function loadClaudeCapture(root, path, signal) {
   }
   return {
     capturedAt,
+    unrecognizedAt: utcInstant(capture.unrecognizedAt) ?? undefined,
     windows: Object.fromEntries(WINDOWS.flatMap((id) => {
       if (!Object.hasOwn(windows, id) || windows[id] == null) return []
       const { observedAt, resetAt, usedPct } = windows[id]
@@ -75,6 +76,8 @@ export async function readClaude(source, { now = Date.now(), signal } = {}) {
     return { scope, reason: sourceFailure(error) }
   }
   if (capture.reason) return { scope, reason: capture.reason }
+  // The latest status-line input carried rate limits in a shape the capture command does not know.
+  if (capture.unrecognizedAt) return { scope, reason: 'incompatible' }
   return {
     scope,
     windows: Object.fromEntries(WINDOWS.map((id) => [id, normalizeObservation(id, capture.windows[id], now)])),

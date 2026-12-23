@@ -45,6 +45,39 @@ test('retains unchanged timestamps, replaces missing windows in newer partial ca
   assert.equal(windows['7d'].status, 'missing')
 })
 
+test('flags a changed status-line format, keeps the last windows and recovers on the next recognized input', async (t) => {
+  const source = preset(await makeFixture(t))
+  const captured = async () => JSON.parse(await readFile(source.capturePath, 'utf8'))
+  await captureClaude(source, claudeInput(), NOW - 5000)
+
+  // Renamed windows and renamed fields are both drift.
+  await captureClaude(source, { rate_limits: { primary: { used_percentage: 10 }, secondary: { used_percentage: 20 } } }, NOW - 4000)
+  assert.deepEqual(await read(source), { scope: 'complete', reason: 'incompatible' })
+  assert.equal((await captured()).windows['5h'].usedPct, 10.25)
+
+  await captureClaude(source, claudeInput(), NOW - 3000)
+  assert.equal((await read(source)).windows['5h'].status, 'usable')
+  assert.equal((await captured()).unrecognizedAt, undefined)
+
+  await captureClaude(source, { rate_limits: { five_hour: { percent: 10 }, seven_day: { percent: 20 } } }, NOW - 2000)
+  assert.deepEqual(await read(source), { scope: 'complete', reason: 'incompatible' })
+})
+
+test('flags drift on a first capture and ignores input that carries no rate-limit values', async (t) => {
+  const source = preset(await makeFixture(t))
+  await captureClaude(source, { rate_limits: { five_hour: null, seven_day: null } }, NOW - 3000)
+  await captureClaude(source, { rate_limits: {} }, NOW - 3000)
+  await captureClaude(source, { rate_limits: null, spend_limit: { used_percentage: 99 } }, NOW - 3000)
+  assert.deepEqual(await read(source), { scope: 'complete', reason: 'missing' })
+
+  // A known window with an unavailable value is not drift.
+  await captureClaude(source, { rate_limits: { five_hour: { used_percentage: null, resets_at: null } } }, NOW - 2500)
+  assert.deepEqual(await read(source), { scope: 'complete', reason: 'missing' })
+
+  await captureClaude(source, { rate_limits: { short: { used: 10 } } }, NOW - 2000)
+  assert.deepEqual(await read(source), { scope: 'complete', reason: 'incompatible' })
+})
+
 test('does not refresh an expired unchanged window or allow a delayed callback to overwrite newer data', async (t) => {
   const source = preset(await makeFixture(t))
   await Promise.all([

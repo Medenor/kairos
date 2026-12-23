@@ -16,11 +16,14 @@ const WINDOWS = { '5h': 'five_hour', '7d': 'seven_day' }
 const SQLITE_BUSY = 5
 
 function statusLineWindows(input, observedAt, now) {
+  const limits = input?.rate_limits
   const windows = {}
   let useful = false
+  let recognized = false
   for (const [id, key] of Object.entries(WINDOWS)) {
-    const raw = input?.rate_limits?.[key]
+    const raw = limits?.[key]
     if (raw == null) continue
+    if (typeof raw === 'object' && ('used_percentage' in raw || 'resets_at' in raw)) recognized = true
     const observation = {
       observedAt,
       resetAt: epochSecondsIso(raw.resets_at),
@@ -30,7 +33,10 @@ function statusLineWindows(input, observedAt, now) {
     if (status === 'usable' || status === 'expired') useful = true
     windows[id] = observation
   }
-  return useful ? windows : {}
+  // Limits that carry values but no window this command knows: the status-line format has
+  // likely changed. Empty or gateway-only input is not drift.
+  const present = limits !== null && typeof limits === 'object' && Object.values(limits).some((value) => value != null)
+  return { windows: useful ? windows : {}, drift: !useful && !recognized && present }
 }
 
 async function acquireLock(database) {
@@ -65,8 +71,8 @@ async function publish(root, path, snapshot) {
 
 export async function captureClaude(source, input, now = Date.now()) {
   const capturedAt = new Date(now).toISOString()
-  const windows = statusLineWindows(input, capturedAt, now)
-  if (Object.keys(windows).length === 0) return
+  const { windows, drift } = statusLineWindows(input, capturedAt, now)
+  if (Object.keys(windows).length === 0 && !drift) return
 
   await mkdir(dirname(source.capturePath), { recursive: true, mode: 0o700 })
   const { root, path } = await claudeLocation(source.capturePath)
@@ -85,6 +91,11 @@ export async function captureClaude(source, input, now = Date.now()) {
     if (previous.reason === 'unreadable') throw new Error('Cannot read previous quota capture')
     if (previous.capturedAt && Date.parse(previous.capturedAt) >= now) return
 
+    if (drift) {
+      // Keep the last useful windows and flag the format. The next recognized callback replaces this file.
+      await publish(root, path, { schemaVersion: 1, capturedAt, windows: previous.windows ?? {}, unrecognizedAt: capturedAt })
+      return
+    }
     for (const [id, current] of Object.entries(windows)) {
       const prior = previous.windows?.[id]
       const priorAt = Date.parse(prior?.observedAt)

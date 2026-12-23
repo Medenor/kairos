@@ -3,7 +3,7 @@
 ## Reader configuration
 
 - A source preset has an opaque ID, user-facing label, adapter kind (`codex` or `claude`) and a machine-local root or capture location. The host owns configured paths. The launcher and Claude writer use the same [versioned preset file](contracts/local-reader.md#source-presets). The browser sees only preset IDs, labels and kinds.
-- A Claude capture stores schema version and allowlisted window data. Each window has its observation time, consumed percentage and reset instant. A new valid capture can be partial. A callback with no usable windows leaves the last useful capture available.
+- A Claude capture stores schema version and allowlisted window data. Each window has its observation time, consumed percentage and reset instant. A new valid capture can be partial. A capture may carry `unrecognizedAt`, set when the latest status-line input had rate limits in an unknown shape. It marks the source incompatible until the next recognized capture. A callback with no usable windows leaves the last useful capture available.
 
 ## Source binding
 
