@@ -33,7 +33,7 @@ test('filters alternate buckets, unknown durations, malformed lines and incomple
   await writeRollout(root, 'legacy', [
     '{"partial":',
     rollout({ bucket: 'other', timestamp: at(), primary: quota(300, 81) }),
-    rollout({ timestamp: at(), primary: quota(30, 70), secondary: quota(null, 40) }),
+    rollout({ timestamp: at(-20000), primary: quota(30, 70), secondary: quota(null, 40) }),
     '{"type":"event_msg","payload":{"type":"token_count","rate_limits":null}}',
     rollout({ bucket: null, timestamp: at(-10000), primary: null, secondary: quota(10080, 30.75) }),
     rollout({ timestamp: at(), primary: quota(300, 65) }),
@@ -210,4 +210,22 @@ test('breaks equal valid timestamps by path and later line offset, and invalid o
   const { windows } = await read(valid)
   assert.equal(windows['5h'].status, 'invalid')
   assert.equal(windows['7d'].status, 'missing')
+})
+
+test('an unrecognized record newer than every recognized reading is a format change, even with older sessions on disk', async (t) => {
+  const root = await makeFixture(t)
+  const older = await writeRollout(root, 'older', line(rollout({ timestamp: at(-86400000) })), '22')
+  await utimes(older, new Date(NOW - 86400000), new Date(NOW - 86400000))
+  const changed = rollout({ timestamp: at(-1000), primary: { window_mins: 300, used_percent: 40 }, secondary: null })
+  await writeRollout(root, 'changed', line(changed))
+  assert.deepEqual(await read(root), { scope: 'complete', reason: 'incompatible' })
+})
+
+test('a recognized reading newer than an unrecognized record clears the format change', async (t) => {
+  const root = await makeFixture(t)
+  await writeRollout(root, 'recovered', [
+    rollout({ timestamp: at(-5000), primary: { window_mins: 300, used_percent: 40 }, secondary: null }),
+    rollout({ timestamp: at(-1000), primary: quota(300, 33), secondary: null }),
+  ].join('\n') + '\n')
+  assert.equal((await read(root)).windows['5h'].usedPct, 33)
 })

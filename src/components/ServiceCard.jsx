@@ -18,6 +18,7 @@ import { USUAL_THRESHOLD_PTS, weeklyPaces } from '../history/pace'
 import { readingsForPace } from '../history/currentReadings'
 import { historyPeriods, parseResetAnchor } from '../history/periods'
 import { formatQuotaAge } from '../surplus/quotaAge'
+import { SOURCE_NAMES, isOldSync, syncedSources } from '../localImport/syncRules'
 import styles from './ServiceCard.module.css'
 
 const pad2 = (n) => String(n).padStart(2, '0')
@@ -51,6 +52,25 @@ function paceLabel(pace, quota, value, now) {
   const matches = isReading(value) && Math.abs(getConsumedPct(quota, value) - latest.usedPct) < 1e-9
   const basis = matches ? '' : ` for the ${twoDecimals.format(latest.usedPct)}% used reading`
   return { verdict, basis, age: formatQuotaAge(latest.readAt, now) }
+}
+
+// The newest reading of this quota came from the automatic local sync. The age next to it is the usual one,
+// and a value that stopped being refreshed for longer than its window allows is marked as old.
+function SyncedFrom({ sync, now }) {
+  if (!sync) return null
+  return (
+    <>
+      <span className={styles.syncSource}>From {SOURCE_NAMES[sync.source]}{' · '}</span>
+      {isOldSync(sync, now) && <><span className={styles.syncOld}>Old reading</span>{' · '}</>}
+    </>
+  )
+}
+
+// A synced reading is only credited while it is still the newest: a manual entry newer than it, even one whose
+// history row has not arrived yet, takes the credit away.
+function syncFor(synced, providerId, quotaId, stamp) {
+  const sync = synced.get(`${providerId}:${quotaId}`)
+  return sync && !(Date.parse(stamp) > Date.parse(sync.readAt)) ? sync : null
 }
 
 function Verdict({ pace }) {
@@ -95,7 +115,7 @@ function QuotaReset({ resetAt, now, className }) {
 }
 
 // One read-only line per quota, shown while the card is collapsed.
-function GlanceRow({ quota, value, stamp, resetAt, now, pace, needsReset }) {
+function GlanceRow({ quota, value, stamp, resetAt, now, pace, needsReset, sync }) {
   const reading = describeReading(quota, value)
   const age = pace?.age ?? (isReading(value) ? formatQuotaAge(stamp, now) : '')
   return (
@@ -107,7 +127,7 @@ function GlanceRow({ quota, value, stamp, resetAt, now, pace, needsReset }) {
       </span>
       <Gauge quota={quota} reading={reading} />
       {age && (
-        <span className={styles.glanceAge}>{pace && <Verdict pace={pace} />}{age}</span>
+        <span className={styles.glanceAge}><SyncedFrom sync={sync} now={now} />{pace && <Verdict pace={pace} />}{age}</span>
       )}
       {isReading(value) && <QuotaReset resetAt={resetAt} now={now} className={styles.glanceAge} />}
       {needsReset && <span className={styles.glanceAge}>Set a last reset date to show weekly pace.</span>}
@@ -115,7 +135,7 @@ function GlanceRow({ quota, value, stamp, resetAt, now, pace, needsReset }) {
   )
 }
 
-function QuotaRow({ quota, value, onChange, stamp, resetAt, now, pace }) {
+function QuotaRow({ quota, value, onChange, stamp, resetAt, now, pace, sync }) {
   const [draft, setDraft] = useState(null)
   const [error, setError] = useState('')
   const errorId = useId()
@@ -172,7 +192,7 @@ function QuotaRow({ quota, value, onChange, stamp, resetAt, now, pace }) {
           {reading.balanceState === 'ok' && `Above the low-balance level (${lowBalance}${quota.currency ? ` ${quota.currency}` : ''})`}
         </div>
       ) : <Gauge quota={quota} reading={{ ...reading, consumedPct: getConsumedPct(quota, value) }} />)}
-      {ageLabel && <div className={ageClass}>{pace && <Verdict pace={pace} />}{ageLabel}</div>}
+      {ageLabel && <div className={ageClass}><SyncedFrom sync={sync} now={now} />{pace && <Verdict pace={pace} />}{ageLabel}</div>}
       {!unread && <QuotaReset resetAt={resetAt} now={now} className={styles.resetMeta} />}
     </div>
   )
@@ -273,6 +293,7 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
     resetDate, resetTime, resetTimeZone, now: nowMs, readings: readingsForPace(svc, quotaState, readings, nowMs), quotaIds: trendQuotas,
   }), [resetDate, resetTime, resetTimeZone, nowMs, readings, trendQuotas, svc, quotaState])
   const needsReset = trendQuotas.size > 0 && !pace.size
+  const synced = useMemo(() => syncedSources(readings), [readings])
 
   return (
     <details className={styles.card} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
@@ -299,7 +320,8 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
           {svc.quotas.map((q) => (
             <GlanceRow key={q.id} quota={q} value={quotaState[q.id]} stamp={quotaState[quotaTimeKey(q.id)]}
               resetAt={quotaState[quotaResetKey(q.id)]} now={now} pace={paceLabel(pace.get(q.id), q, quotaState[q.id], now)}
-              needsReset={needsReset && trendQuotas.has(q.id)} />
+              needsReset={needsReset && trendQuotas.has(q.id)}
+              sync={syncFor(synced, svc.id, q.id, quotaState[quotaTimeKey(q.id)])} />
           ))}
         </div>
       </summary>
@@ -315,6 +337,7 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
               resetAt={quotaState[quotaResetKey(q.id)]}
               now={now}
               pace={paceLabel(pace.get(q.id), q, quotaState[q.id], now)}
+              sync={syncFor(synced, svc.id, q.id, quotaState[quotaTimeKey(q.id)])}
             />
             {open && pace.has(q.id) && <WeeklyQuotaPace label={q.label} pace={pace.get(q.id)} resetInputId={resetInputId} onEditResetTime={editAction && !editAction.disabled ? editAction.onClick : undefined} />}
           </div>

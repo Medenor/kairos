@@ -12,6 +12,7 @@ import {
   snapshotsEquivalent,
   upsertCurrentWeekSnapshot,
 } from '../utils'
+import { applyStatusRecords } from '../localImport/syncRules'
 import {
   applyProviderStateEffects,
   applyQuotaRecord,
@@ -80,6 +81,8 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
   const [syncStatus, setSyncStatus] = useState('idle')
   const [syncMessage, setSyncMessage] = useState('')
   const [syncCursor, setSyncCursor] = useState(null)
+  // Status of the automatic local quota sync, by source kind, folded from `quota-sync-status:*` records.
+  const [syncStatuses, setSyncStatuses] = useState({})
   const [bootstrapped, setBootstrapped] = useState(false)
   const adoptedRef = useRef(false)
   const stateRef = useRef(state)
@@ -159,6 +162,7 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
         setRecordIndex(next.recordIndex)
         setWeeklyHistory(next.weeklyHistory)
         setHistoryIndex(next.historyIndex)
+        setSyncStatuses(applyStatusRecords({}, result.items || []))
         setSyncCursor(result.sync_cursor || null)
         setBootstrapped(true)
         setSyncStatus('ready')
@@ -214,6 +218,7 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
         setRecordIndex(next.recordIndex)
         setWeeklyHistory(next.weeklyHistory)
         setHistoryIndex(next.historyIndex)
+        setSyncStatuses((prev) => applyStatusRecords(prev, result.items || []))
         setSyncCursor(result.next_cursor || syncCursorRef.current)
         if (!silent) {
           setSyncStatus('ready')
@@ -514,6 +519,7 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
       refreshSync,
       syncStatus,
       syncMessage,
+      syncStatuses,
       workspaceId,
       weeklyHistory,
       refreshWeeklyHistory,
@@ -528,6 +534,7 @@ export function useSharedQuotaState(providers = [], { catalogue = null, removed 
       refreshSync,
       syncStatus,
       syncMessage,
+      syncStatuses,
       workspaceId,
       weeklyHistory,
       refreshWeeklyHistory,

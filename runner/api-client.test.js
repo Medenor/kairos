@@ -148,3 +148,15 @@ test('constructor validates its arguments', () => {
   assert.throws(() => createApiClient({ apiBase: 'http://host/api/v1', workspaceId: '' }), TypeError)
   assert.throws(() => createApiClient({ apiBase: 'http://host/api/v1', workspaceId: 'w', timeoutMs: 0 }), TypeError)
 })
+
+test('listRecords and getByKey can filter by record type, and default to routing_config for a key', () =>
+  withApi(async (api, client) => {
+    api.seed('p:q', { value: 1 }, 'quota_state')
+    api.seed('p:q', { id: 'x' }, 'snapshot')
+    api.seed('p:q', { note: 'config' }, 'routing_config')
+    assert.equal((await client.listRecords()).items.length, 3)
+    assert.deepEqual((await client.listRecords({ recordType: 'quota_state' })).items.map((r) => r.payload), [{ value: 1 }])
+    assert.deepEqual((await client.getByKey('p:q')).payload, { note: 'config' })
+    assert.deepEqual((await client.getByKey('p:q', 'snapshot')).payload, { id: 'x' })
+    assert.equal(await client.getByKey('missing', 'quota_state'), null)
+  }))

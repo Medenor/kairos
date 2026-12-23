@@ -43,12 +43,12 @@ function normalizeBase(apiBase) {
  * JSON (snake_case record fields: id, record_type, logical_key, payload, version, updated_at) and throw
  * ApiClientError on failure; none retries.
  *
- *   listRecords({ since? })                 -> { items, sync_cursor }
+ *   listRecords({ since?, recordType? })    -> { items, sync_cursor }     (recordType filters the items client-side)
  *   pull({ cursor? })                       -> { items, next_cursor }      (sync/pull)
  *   createRecord({ logicalKey, payload, recordType? = 'routing_config' }) -> record   (409 DUPLICATE_LOGICAL_KEY)
  *   updateRecord(recordId, { expectedVersion, payload }) -> record          (409 VERSION_CONFLICT, error.serverRecord)
  *   deleteRecord(recordId)                  -> null
- *   getByKey(logicalKey)                    -> record | null               (list + filter; routing_config only)
+ *   getByKey(logicalKey, recordType? = 'routing_config') -> record | null  (list + filter)
  */
 export function createApiClient({ apiBase, workspaceId, timeoutMs = DEFAULT_TIMEOUT_MS, fetchImpl = globalThis.fetch } = {}) {
   if (!workspaceId || typeof workspaceId !== 'string') throw new TypeError('workspaceId is required')
@@ -99,16 +99,19 @@ export function createApiClient({ apiBase, workspaceId, timeoutMs = DEFAULT_TIME
   }
 
   return {
-    listRecords: ({ since = null } = {}) => request(`/records${since ? `?since=${encodeURIComponent(since)}` : ''}`),
+    async listRecords({ since = null, recordType = null } = {}) {
+      const result = await request(`/records${since ? `?since=${encodeURIComponent(since)}` : ''}`)
+      return recordType ? { ...result, items: result.items.filter((r) => r.record_type === recordType) } : result
+    },
     pull: ({ cursor = null } = {}) => request(`/sync/pull${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
     createRecord: ({ logicalKey, payload, recordType = RECORD_TYPE }) =>
       request('/records', { method: 'POST', body: { record_type: recordType, logical_key: logicalKey, payload } }),
     updateRecord: (recordId, { expectedVersion, payload }) =>
       request(`/records/${encodeURIComponent(recordId)}`, { method: 'PUT', body: { expected_version: expectedVersion, payload } }),
     deleteRecord: (recordId) => request(`/records/${encodeURIComponent(recordId)}`, { method: 'DELETE' }),
-    async getByKey(logicalKey) {
+    async getByKey(logicalKey, recordType = RECORD_TYPE) {
       const { items } = await request('/records')
-      return items.find((r) => r.record_type === RECORD_TYPE && r.logical_key === logicalKey) ?? null
+      return items.find((r) => r.record_type === recordType && r.logical_key === logicalKey) ?? null
     },
   }
 }

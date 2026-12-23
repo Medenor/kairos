@@ -6,6 +6,8 @@
 
 **Status**: Draft
 
+**Superseded in part by**: [010 automatic local quota sync](../010-local-import-bridge/spec.md), the automatic route that publishes to shared state without a review step. This feature remains the manual, reviewed route.
+
 **Input**: [Kairos issue #5](https://github.com/Medenor/kairos/issues/5) and [local CLI quota research](../../docs/research/issue-5-local-quota-import.md)
 
 ## User Scenarios & Testing *(mandatory)*

@@ -36,7 +36,8 @@
     "docker:test:us3": "tests/integration/docker/us3-consistency-check.sh",
     "lint:fix": "eslint . --fix",
     "test:local-import": "node --test local-import/ tests/integration/",
-    "quota-import:local": "node local-import/host.js"
+    "quota-import:local": "node local-import/host.js",
+    "quota-sync": "node local-import/sync/cli.js"
   },
   "dependencies": {
     "react": "^18.3.1",

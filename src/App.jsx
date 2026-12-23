@@ -16,6 +16,8 @@ import WeeklyHistoryPanel from './components/WeeklyHistoryPanel.jsx'
 import IdeaCapture from './components/IdeaCapture'
 import IdeaQueue from './components/IdeaQueue'
 import SurplusNotice from './components/SurplusNotice'
+import QuotaSyncNotice from './components/QuotaSyncNotice'
+import { automaticSourcesLabel } from './localImport/syncRules'
 import SurplusSettings from './components/SurplusSettings'
 import RunReview from './components/RunReview'
 import CycleSummary from './components/CycleSummary'
@@ -78,6 +80,7 @@ function Dashboard({ catalogue, quota, history, localImport, localWrites }) {
     refreshSync,
     syncStatus,
     syncMessage,
+    syncStatuses,
     workspaceId,
     weeklyHistory,
     refreshWeeklyHistory,
@@ -167,6 +170,7 @@ function Dashboard({ catalogue, quota, history, localImport, localWrites }) {
         {localWrites && !history.storageOk && <p role="alert">Local storage is unavailable. Check your browser settings and retry the save.</p>}
 
         <div hidden={page.id !== 'quotas'}>
+          <QuotaSyncNotice statuses={syncStatuses} now={now} />
           <div className={styles.dashboard}>
             <section aria-label="Providers">
               <ProviderManager
@@ -177,6 +181,7 @@ function Dashboard({ catalogue, quota, history, localImport, localWrites }) {
                 readings={workspaceReadings}
                 now={now}
                 localImport={localImport}
+                autoSources={automaticSourcesLabel(syncStatuses, now)}
                 onUpdateQuota={updateQuota}
                 onConfirmQuotas={confirmQuotas}
                 onAdd={handleAddProvider}

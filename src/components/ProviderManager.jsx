@@ -37,6 +37,7 @@ export default function ProviderManager({
   onResolveConflict,
   onDismissRemoved,
   localImport,
+  autoSources = null,
   children,
 }) {
   const [adding, setAdding] = useState(false)
@@ -119,7 +120,9 @@ export default function ProviderManager({
 
   return (
     <div className={styles.region}>
-      {!localImport && <p>For local quota import, open the dedicated dashboard with the quota import launcher. You can enter readings here manually.</p>}
+      {autoSources
+        ? <p>Readings from {autoSources} update automatically. You can still enter one by hand: a newer manual reading is kept.</p>
+        : !localImport && <p>For local quota import, open the dedicated dashboard with the quota import launcher. You can enter readings here manually.</p>}
       {conflicts.map((conflict) => (
         <div key={conflict.key} className={styles.notice} role="alert">
           <p>

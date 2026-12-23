@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer'
 import { lstat, opendir, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import { normalizeObservation } from '../../src/localImport/model.js'
+import { normalizeObservation, utcInstant } from '../../src/localImport/model.js'
 import { assertDirectory, openRegular, sourceFailure } from './files.js'
 import { epochSecondsIso } from './timestamps.js'
 
@@ -36,9 +36,10 @@ function parseEvent(line, now) {
   }
   const limits = record?.payload?.rate_limits
   if (!isObject(limits) || (limits.limit_id != null && limits.limit_id !== 'codex')) return null
-  if (record.type !== 'event_msg' || record.payload.type !== 'token_count') {
-    return hasWindowLikeValue(limits) ? { unrecognized: true } : null
-  }
+  const unrecognized = () => (hasWindowLikeValue(limits)
+    ? { unrecognized: true, timestamp: Date.parse(utcInstant(record.timestamp)) }
+    : null)
+  if (record.type !== 'event_msg' || record.payload.type !== 'token_count') return unrecognized()
 
   const values = {}
   for (const raw of [limits.primary, limits.secondary]) {
@@ -51,7 +52,7 @@ function parseEvent(line, now) {
       }
     }
   }
-  if (!values['5h'] && !values['7d']) return hasWindowLikeValue(limits) ? { unrecognized: true } : null
+  if (!values['5h'] && !values['7d']) return unrecognized()
 
   const windows = {
     '5h': normalizeObservation('5h', values['5h'], now),
@@ -170,6 +171,7 @@ export async function readCodex(
     limited: false,
     unreadable: false,
     unrecognized: 0,
+    unrecognizedAt: -Infinity,
     stopped() {
       signal?.throwIfAborted()
       const timedOut = monotonic() >= deadline
@@ -203,6 +205,7 @@ export async function readCodex(
         if (!event) return
         if (event.unrecognized) {
           scan.unrecognized += 1
+          if (event.timestamp > scan.unrecognizedAt) scan.unrecognizedAt = event.timestamp
           return
         }
         const candidate = { ...event, path, offset }
@@ -217,10 +220,12 @@ export async function readCodex(
 
   scan.stopped()
   const selected = usable ?? diagnostic
-  if (selected) {
+  // A record in an unknown shape that is newer than every known one means the CLI format has changed:
+  // older sessions still on disk must not hide it.
+  if (selected && !(scan.unrecognizedAt > diagnostic.timestamp)) {
     return { scope: scan.limited || scan.unreadable ? 'limited' : 'complete', windows: selected.windows }
   }
-  // Rate-limit records exist but none has a known shape: the CLI format has likely changed.
+  // Rate-limit records exist in a shape this reader does not know: the CLI format has likely changed.
   if (scan.unrecognized) return { scope: scan.limited ? 'limited' : 'complete', reason: 'incompatible' }
   if (scan.limited) return { scope: 'limited', reason: 'scan_limited' }
   return { scope: 'complete', reason: scan.unreadable ? 'unreadable' : 'no_snapshot' }

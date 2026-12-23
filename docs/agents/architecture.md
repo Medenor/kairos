@@ -15,6 +15,8 @@ src/                      Frontend (React 18 + Vite 8, CSS Modules)
   services/               sharedStateApi.js (HTTP client), localExport.js (migration payload)
   components/             Presentational components, one CSS Module each
 runner/                   Optional local CLI (Node built-ins only), imports ../src/surplus/*.js
+local-import/             Optional local quota import (feature 009: loopback reader, Codex and Claude adapters)
+  sync/                   Automatic quota sync agent (feature 010): `quota-sync` CLI, a client of the shared-state API
 backend/                  Optional shared-state API (Node http server, no dependencies)
   src/api/                Router, route modules, validation, idempotency, LAN restriction
   src/services/           Business logic (records, migration, backup, security events)
@@ -101,6 +103,18 @@ Provider rules on automated usage of subscriptions can change (FR-025). Runs are
 Contracts: [006 `shared-records.md`](../../specs/006-surplus-runner/contracts/shared-records.md), [007 `shared-records.md`](../../specs/007-dynamic-providers/contracts/shared-records.md), [007 `runner-allowance.md`](../../specs/007-dynamic-providers/contracts/runner-allowance.md).
 
 **Data flow.** The browser captures an idea (`localStorage` first, then synced) and evaluates in `preview` mode on open, on change and every 60 s. In shared mode the runner pulls the records every tick (default 15 min), evaluates in `auto` mode with local `folderChecks`, and only starts an idea whose content hash matches its **local** approval. It claims by a versioned `PUT` (`waiting -> running`, `409` means someone else moved it), runs the tool in a disposable copy, then writes the run and idea once and upserts the cycle record. The shared store never authorises a run (see [SECURITY.md](../SECURITY.md)). Derived values (pressure, eligibility, cycle consumption, retry counts) are never stored.
+
+## Automatic local quota sync
+
+`local-import/sync/` (feature 010) is an optional client of the shared-state API, like the runner: Node built-ins only, no listening socket, no change under `backend/`. A login job (macOS LaunchAgent) runs `quota-sync run` on an interval. A run reads each mapped source with the 009 readers (`local-import/read.js`), decides per window with the pure rules in `src/localImport/syncRules.js`, and writes through `local-import/sync/apiClient.js` (built on `runner/api-client.js`). The same rules file is used by the dashboard, so the agent and the UI cannot disagree on conflicts or staleness.
+
+| Record | Key | Written by the sync |
+| --- | --- | --- |
+| `quota_state` | `{providerId}:{quotaId}`, `…:__ts_{quotaId}`, `…:__reset_{quotaId}` | Value, observation stamp and reset of a mapped percentage quota, as a manual entry does |
+| `snapshot` | `quota-reading:sync-{16 hex}` | One reading row per written reading, with `source` (`codex` or `claude`); deterministic id, so a retry is a duplicate, not a copy |
+| `routing_config` | `quota-sync-status:{codex\|claude}` | Per-source status (last success, last observation, problem), written on change or once per heartbeat |
+
+The dashboard reads them through its normal pull: `useReadingHistory` loads the reading rows (`ServiceCard` shows "From Codex" next to the age when the newest row of a quota has a `source`), and `useSharedQuotaState` folds the status keys (`applyStatusRecords`) for `QuotaSyncNotice`. Catalogue and surplus folds ignore the status key. Machine-local files beside the 009 presets: `sync.json` (mapping, API base, interval) and `sync-status.json` (last status per kind), both mode `0600`. Contracts: [`specs/010-local-import-bridge/contracts/`](../../specs/010-local-import-bridge/contracts/).
 
 ## Shared-state API
 
