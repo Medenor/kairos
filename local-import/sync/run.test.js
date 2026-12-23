@@ -1,0 +1,260 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { runSync } from './run.js'
+import {
+  CLAUDE_ID, CLAUDE_Q_SESSION, CLAUDE_Q_WEEK, HOUR, MIN, NOW, SOURCES, WEEKLY_ID, WEEKLY_Q_SESSION, WEEKLY_Q_WEEK,
+  at, baseConfig, claudeProvider, codexProvider, fakeReader, observation, startWorld,
+} from './sync.testkit.js'
+import { createSyncClient } from './apiClient.js'
+import { applyServerRecords } from '../../src/stateTransitions.js'
+import { currentReadings } from '../../src/history/currentReadings.js'
+import { quotaResetKey, quotaTimeKey } from '../../src/utils.js'
+
+async function withWorld(fn, options) {
+  const world = await startWorld(options)
+  try {
+    await fn(world)
+  } finally {
+    await world.close()
+  }
+}
+
+const run = (world, raw, extra = {}) => runSync({
+  config: world.config, sources: SOURCES, reader: fakeReader(raw, { now: NOW }), client: world.client, now: NOW, ...extra,
+})
+const summary = (result, sourceId) => result.sources.find((entry) => entry.sourceId === sourceId)
+const windows = (usedPct5h, usedPct7d, extra = {}) => ({ windows: { '5h': observation(usedPct5h, extra), '7d': observation(usedPct7d, extra) } })
+
+test('writes both windows of a Codex source and a second client sees them', () => withWorld(async (world) => {
+  const result = await run(world, { codex: windows(21.5, 43) })
+  assert.equal(summary(result, 'my-codex').outcome, 'ok')
+  assert.deepEqual(summary(result, 'my-codex').windows.map(({ window, outcome }) => [window, outcome]), [['5h', 'written'], ['7d', 'written']])
+
+  const second = createSyncClient({ apiBase: world.service.url, workspaceId: world.service.workspaceId })
+  const items = await second.list()
+  const { state } = applyServerRecords({ state: {}, recordIndex: {}, weeklyHistory: [], historyIndex: {} }, items, { now: new Date(NOW) })
+  assert.equal(state[WEEKLY_ID][WEEKLY_Q_SESSION], 21.5)
+  assert.equal(state[WEEKLY_ID][WEEKLY_Q_WEEK], 43)
+  assert.equal(state[WEEKLY_ID][quotaTimeKey(WEEKLY_Q_WEEK)], at(-2 * MIN))
+  assert.equal(state[WEEKLY_ID][quotaResetKey(WEEKLY_Q_WEEK)], at(2 * HOUR))
+  const rows = world.service.readingRows()
+  assert.equal(rows.length, 2)
+  assert.deepEqual(rows.map((row) => row.source), ['codex', 'codex'])
+  assert.deepEqual(rows.map((row) => row.quotaId).sort(), [WEEKLY_Q_SESSION, WEEKLY_Q_WEEK].sort())
+  // The Claude source had no data in this run: it reports it instead of writing.
+  assert.equal(summary(result, 'my-claude').outcome, 'problem')
+}))
+
+test('writes both windows of a Claude source', () => withWorld(async (world) => {
+  await run(world, { claude: windows(10, 20) })
+  assert.equal(world.service.quotaValue(CLAUDE_ID, CLAUDE_Q_SESSION), 10)
+  assert.equal(world.service.quotaValue(CLAUDE_ID, CLAUDE_Q_WEEK), 20)
+  assert.deepEqual([...new Set(world.service.readingRows().map((row) => row.source))], ['claude'])
+}))
+
+test('skips stale, expired, invalid and unknown-reset windows and still writes the other one', async () => {
+  const cases = {
+    stale: observation(10, { observedAt: at(-6 * HOUR) }),
+    expired: observation(10, { resetAt: at(-MIN) }),
+    invalid: observation(140),
+    unknown_reset: observation(10, { resetAt: null }),
+  }
+  for (const [reason, bad] of Object.entries(cases)) {
+    await withWorld(async (world) => {
+      const result = await run(world, { codex: { windows: { '5h': bad, '7d': observation(50) } } })
+      const codex = summary(result, 'my-codex')
+      const five = codex.windows.find(({ window }) => window === '5h')
+      assert.deepEqual([five.outcome, five.reason], ['skipped', reason], reason)
+      assert.equal(codex.windows.find(({ window }) => window === '7d').outcome, 'written')
+      assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_SESSION), undefined)
+      assert.equal(world.service.quotaStamp(WEEKLY_ID, WEEKLY_Q_SESSION), undefined)
+      assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 50)
+    })
+  }
+})
+
+test('a source with no usable window is skipped with the reason and writes nothing', () => withWorld(async (world) => {
+  const result = await run(world, { codex: windows(10, 20, { observedAt: at(-13 * HOUR) }) })
+  assert.deepEqual([summary(result, 'my-codex').outcome, summary(result, 'my-codex').reason], ['skipped', 'stale'])
+  assert.equal(world.service.writes().length, 0)
+}))
+
+test('maps only the windows chosen at setup', () => withWorld(async (world) => {
+  const config = baseConfig(world.service.url, { 'my-codex': { providerId: WEEKLY_ID, windows: { '7d': WEEKLY_Q_WEEK } } })
+  const result = await run(world, { codex: windows(21.5, 43) }, { config })
+  assert.deepEqual(summary(result, 'my-codex').windows.map(({ window }) => window), ['7d'])
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 43)
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_SESSION), undefined)
+  assert.equal(summary(result, 'my-claude'), undefined)
+}))
+
+test('converts to the remaining percentage for a remaining_pct quota', () => {
+  const provider = codexProvider({
+    quotas: codexProvider().quotas.map((quota) => (quota.id === WEEKLY_Q_WEEK ? { ...quota, type: 'remaining_pct' } : quota)),
+  })
+  return withWorld(async (world) => {
+    await run(world, { codex: windows(21.5, 43) })
+    assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 57)
+    assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_SESSION), 21.5)
+    const row = world.service.readingRows().find(({ quotaId }) => quotaId === WEEKLY_Q_WEEK)
+    assert.deepEqual([row.type, row.value], ['remaining_pct', 57])
+  }, { providers: [provider, claudeProvider()] })
+})
+
+test('keeps a manual reading that is newer than the observation', () => withWorld(async (world) => {
+  const [provider] = world.providers
+  world.service.seedManual(provider, WEEKLY_Q_WEEK, 77, at(-MIN), at(HOUR))
+  const result = await run(world, { codex: windows(21.5, 43) })
+  const week = summary(result, 'my-codex').windows.find(({ window }) => window === '7d')
+  assert.deepEqual([week.outcome, week.reason], ['skipped', 'newer_saved'])
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 77)
+  assert.equal(world.service.quotaStamp(WEEKLY_ID, WEEKLY_Q_WEEK), at(-MIN))
+  // The other window had nothing saved and is written.
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_SESSION), 21.5)
+  // The source still counts as confirmed: a skipped newer reading is not a failure.
+  assert.equal(summary(result, 'my-codex').outcome, 'ok')
+}))
+
+test('completes a reading whose row was stored but whose live records were not', () => withWorld(async (world) => {
+  await run(world, { codex: windows(21.5, 43) })
+  // A crash after the row and the value but before the stamp and the reset: the overlay hides the gap
+  // from the decision, yet the stored state is incomplete and must be completed.
+  for (const record of [...world.service.records.values()]) {
+    if (record.record_type === 'quota_state' && /:__(ts|reset)_/.test(record.logical_key)) record.deleted_at = at(0)
+  }
+  assert.equal(world.service.quotaStamp(WEEKLY_ID, WEEKLY_Q_WEEK), undefined)
+  const second = await run(world, { codex: windows(21.5, 43) })
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 43)
+  assert.equal(world.service.quotaStamp(WEEKLY_ID, WEEKLY_Q_WEEK), at(-2 * MIN))
+  assert.equal(world.service.quotaReset(WEEKLY_ID, WEEKLY_Q_WEEK), at(2 * HOUR))
+  assert.equal(world.service.readingRows().length, 2)
+  assert.deepEqual(summary(second, 'my-codex').windows.map(({ reason }) => reason), ['repaired', 'repaired'])
+}))
+
+test('overwrites an older manual reading', () => withWorld(async (world) => {
+  const [provider] = world.providers
+  world.service.seedManual(provider, WEEKLY_Q_WEEK, 77, at(-30 * MIN), at(HOUR))
+  await run(world, { codex: windows(21.5, 43) })
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 43)
+  assert.equal(world.service.quotaStamp(WEEKLY_ID, WEEKLY_Q_WEEK), at(-2 * MIN))
+}))
+
+test('the same observation twice leaves one reading row and an unchanged age', () => withWorld(async (world) => {
+  await run(world, { codex: windows(21.5, 43) })
+  const before = world.service.writes().length
+  const second = await run(world, { codex: windows(21.5, 43) })
+  assert.equal(world.service.writes().length, before)
+  assert.equal(world.service.readingRows().length, 2)
+  assert.deepEqual(summary(second, 'my-codex').windows.map(({ reason }) => reason), ['duplicate', 'duplicate'])
+  assert.equal(summary(second, 'my-codex').outcome, 'ok')
+  assert.equal(world.service.quotaStamp(WEEKLY_ID, WEEKLY_Q_WEEK), at(-2 * MIN))
+}))
+
+test('a newer observation updates the same records in place', () => withWorld(async (world) => {
+  await run(world, { codex: windows(21.5, 43) })
+  await run(world, { codex: { windows: { '5h': observation(25, { observedAt: at(-MIN) }), '7d': observation(44, { observedAt: at(-MIN) }) } } })
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 44)
+  assert.equal(world.service.find(`${WEEKLY_ID}:${WEEKLY_Q_WEEK}`, 'quota_state').version, 2)
+  assert.equal(world.service.readingRows().length, 4)
+}))
+
+test('a version conflict from another device is resolved in favor of the newer value', () => withWorld(async (world) => {
+  await run(world, { codex: windows(21.5, 43) })
+  const weekKey = `${WEEKLY_ID}:${WEEKLY_Q_WEEK}`
+  const get = (key) => world.client.getByKey('quota_state', key)
+  let bumped = false
+  // Another device saves a manual reading, newer than our next observation, between our read and our write.
+  const racing = {
+    ...world.client,
+    async update(target, payload) {
+      if (!bumped && target.logical_key === weekKey) {
+        bumped = true
+        await world.client.update(await get(weekKey), { value: 99 })
+        await world.client.update(await get(`${WEEKLY_ID}:${quotaTimeKey(WEEKLY_Q_WEEK)}`), { value: at(-10 * 1000) })
+      }
+      return world.client.update(target, payload)
+    },
+  }
+  const result = await run(world, { codex: { windows: { '5h': observation(30, { observedAt: at(-MIN) }), '7d': observation(44, { observedAt: at(-MIN) }) } } }, { client: racing })
+  assert.equal(bumped, true)
+  const week = summary(result, 'my-codex').windows.find(({ window }) => window === '7d')
+  assert.deepEqual([week.outcome, week.reason], ['skipped', 'newer_saved'])
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 99)
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_SESSION), 30)
+}))
+
+test('a version conflict that only touches the record is retried and the reading is written', () => withWorld(async (world) => {
+  await run(world, { codex: windows(21.5, 43) })
+  let bumped = false
+  const racing = {
+    ...world.client,
+    async update(target, payload) {
+      if (!bumped) {
+        bumped = true
+        // Another run rewrites the same value: the version moves, the reading does not.
+        await world.client.update(target, { value: target.payload.value })
+      }
+      return world.client.update(target, payload)
+    },
+  }
+  await run(world, { codex: { windows: { '5h': observation(30, { observedAt: at(-MIN) }), '7d': observation(44, { observedAt: at(-MIN) }) } } }, { client: racing })
+  assert.equal(bumped, true)
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 44)
+}))
+
+test('two overlapping runs produce one set of records', () => withWorld(async (world) => {
+  const raw = { codex: windows(21.5, 43), claude: windows(10, 20) }
+  await Promise.all([run(world, raw), run(world, raw), run(world, raw)])
+  const keys = [...world.service.records.values()].filter((r) => !r.deleted_at).map((r) => `${r.record_type}|${r.logical_key}`)
+  assert.equal(new Set(keys).size, keys.length)
+  assert.equal(world.service.readingRows().length, 4)
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 43)
+  assert.equal(world.service.quotaValue(CLAUDE_ID, CLAUDE_Q_WEEK), 20)
+}))
+
+test('never writes an unmapped quota, a currency quota or another record', () => withWorld(async (world) => {
+  const config = baseConfig(world.service.url, { 'my-codex': { providerId: WEEKLY_ID, windows: { '7d': WEEKLY_Q_WEEK } } })
+  await run(world, { codex: windows(21.5, 43) }, { config })
+  const written = world.service.writes().map(({ body }) => `${body.record_type}|${body.logical_key}`).sort()
+  assert.deepEqual(written, [
+    `quota_state|${WEEKLY_ID}:${WEEKLY_Q_WEEK}`,
+    `quota_state|${WEEKLY_ID}:${quotaResetKey(WEEKLY_Q_WEEK)}`,
+    `quota_state|${WEEKLY_ID}:${quotaTimeKey(WEEKLY_Q_WEEK)}`,
+    `snapshot|${world.service.readingRows()[0].id}`,
+  ].sort())
+}))
+
+test('a mapped quota that became a currency quota is a broken mapping and nothing is written for it', () => {
+  const retyped = codexProvider({
+    quotas: codexProvider().quotas.map((quota) => (quota.id === WEEKLY_Q_WEEK ? { ...quota, type: 'currency', currency: '€', lowBalance: 5 } : quota)),
+  })
+  return withWorld(async (world) => {
+    const result = await run(world, { codex: windows(21.5, 43) })
+    const week = summary(result, 'my-codex').windows.find(({ window }) => window === '7d')
+    assert.deepEqual([week.outcome, week.reason], ['skipped', 'mapping_broken'])
+    assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), undefined)
+    assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_SESSION), 21.5)
+  }, { providers: [retyped, claudeProvider()] })
+})
+
+test('never writes an observation that lies in the future', () => withWorld(async (world) => {
+  const result = await run(world, { codex: windows(21.5, 43, { observedAt: at(5 * MIN) }) })
+  assert.deepEqual(summary(result, 'my-codex').windows.map(({ reason }) => reason), ['invalid', 'invalid'])
+  assert.equal(world.service.writes().length, 0)
+}))
+
+test('a dry run decides and reports but writes nothing', () => withWorld(async (world) => {
+  const result = await run(world, { codex: windows(21.5, 43), claude: windows(10, 20) }, { dryRun: true })
+  assert.equal(world.service.writes().length, 0)
+  assert.deepEqual(summary(result, 'my-codex').windows.map(({ outcome }) => outcome), ['would_write', 'would_write'])
+  assert.equal(result.dryRun, true)
+}))
+
+test('the effective reading the decision uses is the dashboard overlay of live state and history', () => withWorld(async (world) => {
+  await run(world, { codex: windows(21.5, 43) })
+  const items = await world.client.list()
+  const { state } = applyServerRecords({ state: {}, recordIndex: {}, weeklyHistory: [], historyIndex: {} }, items, { now: new Date(NOW) })
+  const history = world.service.readingRows()
+  const merged = currentReadings(state, world.providers, history, NOW)
+  assert.equal(merged[WEEKLY_ID][WEEKLY_Q_WEEK], 43)
+}))

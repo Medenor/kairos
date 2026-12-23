@@ -1,0 +1,113 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { main } from './cli.js'
+import { writeSyncConfig } from './config.js'
+import { startFakeService } from './fakeService.js'
+import { acquireLock } from './lock.js'
+import { createReader } from '../read.js'
+import { captureClaude } from '../capture-claude.js'
+import { NOW, claudeInput, rollout, writeRollout } from '../adapters/fixtures.js'
+import { WEEKLY_ID, WEEKLY_Q_WEEK, baseConfig, claudeProvider, codexProvider } from './sync.testkit.js'
+
+async function setup(t) {
+  const root = await mkdtemp(join(tmpdir(), 'kairos-sync-cli-'))
+  const service = await startFakeService()
+  t.after(async () => {
+    await service.close()
+    await rm(root, { force: true, recursive: true })
+  })
+  service.seedProvider(codexProvider())
+  service.seedProvider(claudeProvider())
+  const codexHome = join(root, 'codex')
+  await writeRollout(codexHome, 'a', `${rollout()}\n`)
+  await mkdir(join(root, 'claude'), { mode: 0o700 })
+  const presets = join(root, 'presets.json')
+  await writeFile(presets, JSON.stringify({
+    schemaVersion: 1,
+    sources: [
+      { id: 'my-codex', label: 'Codex', kind: 'codex', codexHome: 'codex' },
+      { id: 'my-claude', label: 'Claude', kind: 'claude', capturePath: 'claude/quota.json' },
+    ],
+  }))
+  await captureClaude({ capturePath: join(root, 'claude', 'quota.json') }, claudeInput(12, 34), NOW - 1000)
+  await writeSyncConfig(join(root, 'sync.json'), baseConfig(service.url))
+  const lines = []
+  const errors = []
+  const call = (args, extra = {}) => main(args, {
+    out: (line) => lines.push(line), err: (line) => errors.push(line), now: () => NOW,
+    readerFor: (sources) => createReader(sources, { now: () => NOW }), ...extra,
+  })
+  return { root, presets, service, lines, errors, call }
+}
+
+test('run writes the mapped sources and prints one line per source', async (t) => {
+  const world = await setup(t)
+  assert.equal(await world.call(['run', '--config', world.presets]), 0)
+  assert.deepEqual(world.lines, ['my-codex: ok (5h written, 7d written)', 'my-claude: ok (5h written, 7d written)'])
+  assert.deepEqual(world.errors, [])
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 43)
+  // A second run changes nothing and says why.
+  world.lines.length = 0
+  assert.equal(await world.call(['run', '--config', world.presets]), 0)
+  assert.deepEqual(world.lines, ['my-codex: ok (5h skipped:duplicate, 7d skipped:duplicate)', 'my-claude: ok (5h skipped:duplicate, 7d skipped:duplicate)'])
+})
+
+test('--dry-run decides and prints without writing', async (t) => {
+  const world = await setup(t)
+  assert.equal(await world.call(['run', '--config', world.presets, '--dry-run']), 0)
+  assert.equal(world.lines[0], 'dry run: nothing was written')
+  assert.equal(world.lines[1], 'my-codex: ok (5h would_write, 7d would_write)')
+  assert.equal(world.service.writes().length, 0)
+})
+
+test('an invalid configuration exits 1 with a specific cause', async (t) => {
+  const world = await setup(t)
+  assert.equal(await world.call(['run']), 1)
+  assert.match(world.errors.at(-1), /--config/)
+  assert.equal(await world.call(['run', '--config', join(world.root, 'nope.json')]), 1)
+  assert.match(world.errors.at(-1), /config_invalid/)
+  await writeFile(join(world.root, 'sync.json'), '{"schemaVersion":2}')
+  assert.equal(await world.call(['run', '--config', world.presets]), 1)
+  assert.match(world.errors.at(-1), /config_invalid: .*schemaVersion 1/)
+  await rm(join(world.root, 'sync.json'))
+  assert.equal(await world.call(['run', '--config', world.presets]), 1)
+  assert.match(world.errors.at(-1), /config_missing/)
+  assert.equal(await world.call(['frobnicate']), 1)
+  assert.equal(await world.call([]), 1)
+  assert.equal(await world.call(['run', '--nope']), 1)
+})
+
+test('a source problem is a result, not a failure of the command', async (t) => {
+  const world = await setup(t)
+  await rm(join(world.root, 'claude', 'quota.json'))
+  assert.equal(await world.call(['run', '--config', world.presets]), 0)
+  assert.equal(world.lines[1], 'my-claude: problem:missing')
+})
+
+test('an unreachable service is reported per source and the command still exits 0', async (t) => {
+  const world = await setup(t)
+  world.service.setOffline(true)
+  assert.equal(await world.call(['run', '--config', world.presets]), 0)
+  assert.deepEqual(world.lines, ['my-codex: problem:backend_unreachable', 'my-claude: problem:backend_unreachable'])
+})
+
+test('a service that refuses the machine is reported as rejected', async (t) => {
+  const world = await setup(t)
+  world.service.failNext(403, { code: 'LAN_ONLY', message: 'Access denied', times: 1 })
+  assert.equal(await world.call(['run', '--config', world.presets]), 0)
+  assert.deepEqual(world.lines, ['my-codex: problem:backend_rejected', 'my-claude: problem:backend_rejected'])
+})
+
+test('a second run while one is in progress is skipped, never overlapped', async (t) => {
+  const world = await setup(t)
+  const release = await acquireLock(world.root)
+  assert.equal(await world.call(['run', '--config', world.presets]), 0)
+  assert.match(world.lines[0], /^skipped:busy/)
+  assert.equal(world.service.writes().length, 0)
+  await release()
+  assert.equal(await world.call(['run', '--config', world.presets]), 0)
+  assert.equal(world.service.writes().length > 0, true)
+})
