@@ -5,6 +5,7 @@ export { applyProviderStateEffects } from './providers/stateEffects.js'
 import { READING_PREFIX } from './history/readings.js'
 import {
   RESET_DATE_KEY,
+  quotaResetKey,
   quotaTimeKey,
   recordWeeklySnapshot,
   retainWeeklySnapshots,
@@ -44,7 +45,9 @@ function setQuotaValue(prev, serviceId, key, value) {
 export function applyQuotaUpdate(prev, serviceId, quotaId, value, now) {
   const next = setQuotaValue(prev, serviceId, quotaId, value)
   if (String(quotaId).startsWith('__')) return next
-  return setQuotaValue(next, serviceId, quotaTimeKey(quotaId), now.toISOString())
+  next[serviceId][quotaTimeKey(quotaId)] = now.toISOString()
+  delete next[serviceId][quotaResetKey(quotaId)]
+  return next
 }
 
 // Stamps every quota of a service that has a reading as "still current" without changing any value.
@@ -57,6 +60,8 @@ export function confirmQuotas(prev, serviceId, now, services = []) {
   service.quotas.forEach((quota) => {
     const value = serviceState[quota.id]
     if (typeof value === 'number' && Number.isFinite(value)) serviceState[quotaTimeKey(quota.id)] = stamp
+    const resetKey = quotaResetKey(quota.id)
+    if (!(Number.isFinite(value) && Date.parse(serviceState[resetKey]) > Number(now))) delete serviceState[resetKey]
   })
   return { ...prev, [serviceId]: serviceState }
 }

@@ -125,6 +125,13 @@ test('the delete dialog names the provider, says what is removed and kept, and w
   assert.match(markup, />Cancel</)
 })
 
+test('the delete dialog shows why a refused delete kept it open', () => {
+  const stored = sampleCatalogue().providers[WEEKLY_ID]
+  const base = { provider: stored, runs: [], onConfirm() {}, onCancel() {} }
+  assert.doesNotMatch(h(DeleteProviderDialog, base), /could not be deleted/)
+  assert.match(h(DeleteProviderDialog, { ...base, error: 'The provider could not be deleted.' }), /role="alert"[^>]*>The provider could not be deleted\./)
+})
+
 test('the recommendation box shows the three distinct empty messages and a reasoned pick (US2)', () => {
   const services = sampleServices()
   const state = sampleState()

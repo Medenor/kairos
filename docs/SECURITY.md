@@ -22,6 +22,12 @@ Kairos is a **personal / home-lab tool**. The frontend is static and stores quot
 
 `docker/docker-compose.shared.yml` sets `LAN_ONLY=false` and publishes ports `8888`/`5273`: never expose it to the internet.
 
+## Local CLI quota import
+
+The optional importer starts a dedicated dashboard bound to `127.0.0.1`. Its address and port identify the browser's local workspace. Use it on the machine that owns the CLI recordings and keep its port private. The reader checks the exact Host and Origin and a secret generated at each launch before accessing a source. The secret comes from the launch URL fragment, which the app removes immediately and holds in memory. Treat the launch URL as private and reopen it from the terminal after a reload when you want to read a source. The listener serves the dashboard and one read route with no CORS, a same-origin connection policy, framing protection and noncacheable responses.
+
+The source preset file explicitly selects trusted local paths. Codex scanning opens bounded, regular session files under the configured root. The Claude Code capture stores only allowlisted quota percentages, reset instants and observation times in a private local directory. The reader returns those quota fields and sanitized diagnostics. The import flow makes zero provider requests, opens zero credential stores and keeps the catalogue, bindings, readings and history in the dedicated browser workspace. Shared sync, migration and export are unavailable in that workspace. Static and shared deployments support manual entry. [Local import deployment](DEPLOYMENT.md#local-cli-quota-import-optional)
+
 ## Surplus runner
 
 The `runner/` CLI (feature 006) is optional. It is the only component that starts processes: it runs a signed-in `claude` or `codex` terminal tool on an idea, inside a disposable copy of a working folder, while a subscription quota would otherwise expire. It has no listening socket and is a client of the shared-state API. Design rationale: [`specs/006-surplus-runner/research.md`](../specs/006-surplus-runner/research.md) (D5, D7, D10).

@@ -65,9 +65,16 @@ const POLL_MS = 3000
 const EVALUATION_REFRESH_MS = 60000
 const API = { createRecord, updateRecord, deleteRecord, syncPull }
 
-function browserStorage() {
+function browserStorage(localOnly) {
   try {
-    return window.localStorage
+    const storage = window.localStorage
+    if (!localOnly) return storage
+    const prefix = 'kairos:local-import:'
+    return {
+      getItem: (key) => storage.getItem(prefix + key),
+      setItem: (key, value) => storage.setItem(prefix + key, value),
+      removeItem: (key) => storage.removeItem(prefix + key),
+    }
   } catch {
     return null
   }
@@ -82,9 +89,10 @@ function detectWorkspaceId() {
 }
 
 export function useSurplusStore(options = {}) {
+  const localOnly = options.localOnly === true
   const [engine] = useState(() =>
     createSurplusEngine({
-      storage: browserStorage(),
+      storage: browserStorage(localOnly),
       api: API,
       now: () => new Date(),
       newId: () => makeUuid(globalThis.crypto),
@@ -93,12 +101,13 @@ export function useSurplusStore(options = {}) {
   const snapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot)
 
   // useSharedQuotaState stores the workspace id once it is known, so keep watching when none is given.
-  const [detectedWorkspaceId, setDetectedWorkspaceId] = useState(detectWorkspaceId)
+  const [detectedWorkspaceId, setDetectedWorkspaceId] = useState(() => localOnly ? '' : detectWorkspaceId())
   useEffect(() => {
+    if (localOnly) return undefined
     const timer = setInterval(() => setDetectedWorkspaceId(detectWorkspaceId()), POLL_MS)
     return () => clearInterval(timer)
-  }, [])
-  const workspaceId = options.workspaceId || detectedWorkspaceId
+  }, [localOnly])
+  const workspaceId = localOnly ? '' : options.workspaceId || detectedWorkspaceId
 
   useEffect(() => {
     engine.setWorkspace(workspaceId)

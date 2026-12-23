@@ -40,6 +40,7 @@ export default function ProviderForm({ initial, mode = 'create', onSubmit, onCan
   const [draft, setDraft] = useState(() => initial ?? emptyDraft())
   const [errors, setErrors] = useState({})
   const [notice, setNotice] = useState('')
+  const [saving, setSaving] = useState(false)
   const [runConfirm, setRunConfirm] = useState(false)
   const [confirm, setConfirm] = useState(null) // schedule change awaiting confirmation: { lastResetDate, date }
 
@@ -72,7 +73,8 @@ export default function ProviderForm({ initial, mode = 'create', onSubmit, onCan
     return found
   }
 
-  function send(extra = {}) {
+  async function send(extra = {}) {
+    if (saving) return
     const pending = mode === 'edit' ? typeChangeErrors() : {}
     if (Object.keys(pending).length > 0) {
       setErrors(pending)
@@ -80,7 +82,13 @@ export default function ProviderForm({ initial, mode = 'create', onSubmit, onCan
       setAttention((n) => n + 1)
       return
     }
-    const result = onSubmit({ ...draftToInput(draft), ...extra })
+    setSaving(true)
+    let result
+    try {
+      result = await onSubmit({ ...draftToInput(draft), ...extra })
+    } finally {
+      setSaving(false)
+    }
     if (result?.ok) {
       setErrors({})
       setNotice('')
@@ -337,7 +345,7 @@ export default function ProviderForm({ initial, mode = 'create', onSubmit, onCan
             onChange={(e) => setConfirm({ ...confirm, date: e.target.value })} />
           <div className={styles.actions}>
             <button type="button" className={styles.primary}
-              onClick={() => send({ confirmSchedule: true, lastResetDate: confirm.date || null })}>
+              disabled={saving} onClick={() => send({ confirmSchedule: true, lastResetDate: confirm.date || null })}>
               Confirm schedule change
             </button>
             <button type="button" className={styles.secondary} onClick={() => setConfirm(null)}>Back</button>
@@ -346,7 +354,7 @@ export default function ProviderForm({ initial, mode = 'create', onSubmit, onCan
       )}
 
       <div className={styles.actions}>
-        <button type="submit" className={styles.primary}>{runConfirm ? 'Save and stop the run' : (submitLabel ?? (mode === 'edit' ? 'Save changes' : 'Add provider'))}</button>
+        <button type="submit" className={styles.primary} disabled={saving}>{runConfirm ? 'Save and stop the run' : (submitLabel ?? (mode === 'edit' ? 'Save changes' : 'Add provider'))}</button>
         <button type="button" className={styles.secondary} onClick={onCancel}>Cancel</button>
       </div>
     </form>

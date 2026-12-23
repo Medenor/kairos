@@ -1,12 +1,13 @@
 # Deployment
 
-Three ways to run Kairos, from simplest to most complete.
+Choose a deployment based on where the dashboard and its data should live.
 
 | Mode | What runs | Shared state |
 | --- | --- | --- |
 | Static | `dist/` on any web server | No (browser `localStorage` only) |
 | Container | Nginx serving the static build | No |
 | Shared stack | Backend API + frontend | Yes, LAN-wide |
+| Local CLI quota import | Dedicated loopback host serving the build | No (browser IndexedDB) |
 
 ## Static build
 
@@ -84,6 +85,59 @@ npm run dev                                        # :5173
 See the variable table in [agents/backend.md](agents/backend.md#configuration). Data lives in `DB_PATH` (default `backend/data/kairos.db`); back it up with the in-app Backup panel or by copying the file while the server is stopped.
 
 Older checkouts could create a second database at `backend/backend/data/kairos.db` when the backend was launched through a root npm script. Before removing it, stop the backend and compare both files (size, modification time, and the data visible after starting with an explicit absolute `DB_PATH`). Back up both files, choose the database that contains the records you want to keep, then copy it to `backend/data/kairos.db`. Kairos does not overwrite or merge either database automatically.
+
+## Local CLI quota import (optional)
+
+On the machine running the CLI, build Kairos with Node.js 26 or newer. Create a versioned JSON preset file in a private local directory. Include only the sources you want Kairos to read.
+
+```json
+{
+  "schemaVersion": 1,
+  "sources": [
+    { "id": "my-codex", "label": "Personal Codex", "kind": "codex", "codexHome": "/path/to/codex-home" },
+    { "id": "my-claude", "label": "Personal Claude", "kind": "claude", "capturePath": "claude/quota.json" }
+  ]
+}
+```
+
+Source IDs must be unique and can contain letters, digits, hyphens and underscores. Keep an ID stable when renaming a preset. The launcher and capture command resolve `--config` from their current directory and resolve source paths relative to that file. Absolute paths also work. Choose the root containing `sessions/` for Codex. Kairos reads active, uncompressed rollout files and reports when a bounded scan is incomplete.
+
+```bash
+npm ci
+npm run build
+npm run quota-import:local -- --config /path/to/private/presets.json
+```
+
+Open the URL printed in the terminal at `http://127.0.0.1:4891`. The launch link authorizes reads for the open page. Reopen that link after reloading to import again. Use the same numeric host and port to keep the dedicated browser workspace. If you need to change the port, pass `--port <port>` to the launcher. Each port has its own browser workspace.
+
+Create providers in the dedicated dashboard and choose a source and percentage quota mappings under **Quota import settings**. Select **Import quotas**, review the readings and choose **Save imported readings**. The dedicated dashboard stores its catalogue, source mappings and readings in the browser on that machine. Static, container and shared deployments support manual entry. See [the security model](SECURITY.md) for the local import boundary.
+
+### Connect Claude Code's status line
+
+Use an absolute preset file path so Claude Code can run the capture command from any working directory. In the example above, create the `claude` directory beside the preset file with mode `0700` on POSIX systems. The capture command can also create the directory on the first useful input.
+
+If you have no existing status-line command, add this setting to `~/.claude/settings.json`. Use the absolute path to the capture script and a Node.js 26 executable available to Claude Code.
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "node /path/to/kairos/local-import/capture-claude.js --config /path/to/private/presets.json --source my-claude"
+  }
+}
+```
+
+To keep an existing display, point `statusLine.command` to an executable wrapper and replace the last line with your existing command. This duplicates the original JSON input for the capture and display commands while leaving stdout to the display.
+
+```sh
+#!/bin/sh
+input=$(cat)
+printf '%s' "$input" | node /path/to/kairos/local-import/capture-claude.js \
+  --config /path/to/private/presets.json --source my-claude || :
+printf '%s' "$input" | /path/to/existing-statusline.sh
+```
+
+The first useful capture arrives after a Claude Code API response supplies subscription quota data. The 5-hour and 7-day windows may arrive independently, and Claude Code can omit a window after its reset. Startup and gateway-only inputs retain the prior capture. A new partial capture shows the missing window in the review and saving it preserves that quota's existing reading. See [Claude Code's status-line documentation](https://code.claude.com/docs/en/statusline#rate-limit-usage) and [Kairos's synthetic setup](../specs/009-local-quota-import/quickstart.md#synthetic-source-setup).
 
 ## Surplus runner (optional)
 

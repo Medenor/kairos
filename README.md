@@ -32,7 +32,8 @@ This tool tracks your quotas in one place and tells you which provider to use ri
 - Task-based routing: select what you're doing, get a recommendation with its reasoning
 - Per-provider reset schedule (weekly, monthly, custom days or none) and reset date tracking with automatic `days until reset` / `overdue` status, used by the recommendations
 - Quota history shows the highest observed usage and its timestamp per reset cycle, or per Monday-start calendar week for providers without a schedule. Missing readings show as **No data** and a recorded zero shows as **0% used**. Existing weekly snapshots remain available, including those for removed providers.
-- Works fully offline: state is persisted in `localStorage`
+- Works fully offline with state persisted in the browser
+- On-demand quota import from local Codex sessions and Claude Code status-line captures in the [dedicated local dashboard](#optional-local-cli-quota-import)
 - Optional shared backend for LAN-wide consistency across devices, one-click localStorage migration, backup and restore
 - "Clear readings" to forget all quota values (your providers are kept)
 - Dark mode support
@@ -63,6 +64,17 @@ Open [http://localhost:5173](http://localhost:5173). That's all you need: the sh
 ### Upgrading from the fixed-provider version
 
 Open **Quotas** and select **Add provider** to declare your subscriptions and balances. Existing weekly snapshots, runs, and cycles remain available under their former provider names. If you use the surplus runner, run `npm run runner -- allow` on each runner device to authorize the providers you want to use.
+
+### Optional local CLI quota import
+
+On the machine running the CLI, create a JSON file that opts in each source path. Build Kairos and start the dedicated dashboard with that file.
+
+```bash
+npm run build
+npm run quota-import:local -- --config ./quota-sources.json
+```
+
+Open the launch URL printed in your terminal. Keep using the same port, `4891` by default, to return to the same browser workspace. In **Quotas**, add a provider and use **Quota import settings** to link a source preset and map one or both windows to percentage quotas. Choose **Import quotas**, review the values and reset times, then save the readings you want to keep. Manual entry remains available on the dedicated, static and shared dashboards. [Source configuration and Claude Code setup](docs/DEPLOYMENT.md#local-cli-quota-import-optional)
 
 ### Optional: shared backend (LAN)
 
@@ -109,7 +121,7 @@ Runs are off by default for each provider. You enable them per provider in the d
 
 ```bash
 npm run lint       # ESLint
-npm test           # frontend + backend tests
+npm test           # frontend, backend, runner and local import tests
 npm run build      # production bundle in dist/
 ```
 

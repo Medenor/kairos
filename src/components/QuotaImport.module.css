@@ -1,0 +1,65 @@
+.region {
+  border: 1px solid var(--color-border-md);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-tertiary);
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.region p, .review h3 {
+  margin: 0;
+}
+
+.region summary {
+  cursor: pointer;
+}
+
+.settings, .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.field, .window label {
+  display: grid;
+  gap: 4px;
+}
+
+.settings select, .window input, .region button {
+  min-height: 36px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border-md);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  background: var(--color-bg-tertiary);
+  font: inherit;
+}
+
+.region button {
+  justify-self: start;
+  cursor: pointer;
+}
+
+.region button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.review, .window {
+  display: grid;
+  gap: 5px;
+}
+
+.window {
+  border-top: 1px solid var(--color-border-md);
+  padding-top: 6px;
+}
+
+.window input {
+  width: 10ch;
+}

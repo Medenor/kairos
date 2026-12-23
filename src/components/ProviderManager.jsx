@@ -3,6 +3,7 @@ import DeleteProviderDialog from './DeleteProviderDialog.jsx'
 import EmptyState from './EmptyState.jsx'
 import ProviderForm from './ProviderForm.jsx'
 import ServiceCard from './ServiceCard.jsx'
+import QuotaImportSettings from './QuotaImportSettings.jsx'
 import { activeRunFor, describeDeletion } from '../providers/activeRun.js'
 import { describeConflict } from '../providers/conflicts.js'
 import { draftFromProvider } from './providerDraft.js'
@@ -35,11 +36,13 @@ export default function ProviderManager({
   notices = {},
   onResolveConflict,
   onDismissRemoved,
+  localImport,
   children,
 }) {
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
+  const [deleteFailure, setDeleteFailure] = useState(null)
   const [focusName, setFocusName] = useState(false)
 
   const readingsByProvider = useMemo(() => {
@@ -51,14 +54,14 @@ export default function ProviderManager({
     return groups
   }, [readings])
 
-  function submitAdd(input) {
-    const result = onAdd(input)
+  async function submitAdd(input) {
+    const result = await onAdd(input)
     if (result?.ok) setAdding(false)
     return result
   }
 
-  function submitEdit(id, input) {
-    const result = onUpdate(id, input)
+  async function submitEdit(id, input) {
+    const result = await onUpdate(id, input)
     if (result?.ok) {
       setEditingId(null)
       setFocusName(false)
@@ -66,14 +69,27 @@ export default function ProviderManager({
     return result
   }
 
-  function confirmDelete(id) {
-    onDelete(id)
-    setDeletingId(null)
+  async function confirmDelete(id) {
+    setDeleteFailure(null)
+    let result
+    try {
+      result = await onDelete(id)
+    } catch {
+      result = null
+    }
+    if (result?.ok) {
+      setDeletingId(null)
+      return
+    }
+    setDeleteFailure({
+      id,
+      message: result?.errors?.[0]?.message ?? 'The provider could not be deleted. Check local storage and retry.',
+    })
   }
 
   // The copy opens in edit mode with the name focused, so it can be renamed right away.
-  function duplicate(id) {
-    const result = onDuplicate?.(id)
+  async function duplicate(id) {
+    const result = await onDuplicate?.(id)
     if (result?.ok && result.effects?.providerId) {
       setDeletingId(null)
       setFocusName(true)
@@ -103,6 +119,7 @@ export default function ProviderManager({
 
   return (
     <div className={styles.region}>
+      {!localImport && <p>For local quota import, open the dedicated dashboard with the quota import launcher. You can enter readings here manually.</p>}
       {conflicts.map((conflict) => (
         <div key={conflict.key} className={styles.notice} role="alert">
           <p>
@@ -185,10 +202,12 @@ export default function ProviderManager({
               <DeleteProviderDialog
                 provider={stored[svc.id]}
                 runs={runs}
+                error={deleteFailure?.id === svc.id ? deleteFailure.message : ''}
                 onConfirm={() => confirmDelete(svc.id)}
                 onCancel={() => setDeletingId(null)}
               />
             )}
+            {localImport && <QuotaImportSettings provider={svc} localImport={localImport} now={now} />}
             <ServiceCard
               svc={svc}
               quotaState={state[svc.id]}

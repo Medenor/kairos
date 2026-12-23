@@ -9,10 +9,11 @@ import {
   getResetInfo,
   getServicePressure,
   getStatusBadge,
+  quotaResetKey,
   quotaTimeKey,
 } from '../utils'
 import WeeklyQuotaPace from './WeeklyQuotaPace'
-import { NUMERIC_DATE, formatCalendarDay } from '../dateFormat'
+import { NUMERIC_DATE, exactResetFormatter, formatCalendarDay } from '../dateFormat'
 import { USUAL_THRESHOLD_PTS, weeklyPaces } from '../history/pace'
 import { readingsForPace } from '../history/currentReadings'
 import { historyPeriods, parseResetAnchor } from '../history/periods'
@@ -82,8 +83,19 @@ function Gauge({ quota, reading }) {
   )
 }
 
+function QuotaReset({ resetAt, now, className }) {
+  const time = Date.parse(resetAt)
+  if (!Number.isFinite(time)) return null
+  return (
+    <span className={className}>
+      {time > Number(now) ? 'Resets ' : 'Reset passed '}
+      <time dateTime={resetAt} title={resetAt}>{exactResetFormatter.format(time)}</time>
+    </span>
+  )
+}
+
 // One read-only line per quota, shown while the card is collapsed.
-function GlanceRow({ quota, value, stamp, now, pace, needsReset }) {
+function GlanceRow({ quota, value, stamp, resetAt, now, pace, needsReset }) {
   const reading = describeReading(quota, value)
   const age = pace?.age ?? (isReading(value) ? formatQuotaAge(stamp, now) : '')
   return (
@@ -97,12 +109,13 @@ function GlanceRow({ quota, value, stamp, now, pace, needsReset }) {
       {age && (
         <span className={styles.glanceAge}>{pace && <Verdict pace={pace} />}{age}</span>
       )}
+      {isReading(value) && <QuotaReset resetAt={resetAt} now={now} className={styles.glanceAge} />}
       {needsReset && <span className={styles.glanceAge}>Set a last reset date to show weekly pace.</span>}
     </div>
   )
 }
 
-function QuotaRow({ quota, value, onChange, stamp, now, pace }) {
+function QuotaRow({ quota, value, onChange, stamp, resetAt, now, pace }) {
   const [draft, setDraft] = useState(null)
   const [error, setError] = useState('')
   const errorId = useId()
@@ -160,6 +173,7 @@ function QuotaRow({ quota, value, onChange, stamp, now, pace }) {
         </div>
       ) : <Gauge quota={quota} reading={{ ...reading, consumedPct: getConsumedPct(quota, value) }} />)}
       {ageLabel && <div className={ageClass}>{pace && <Verdict pace={pace} />}{ageLabel}</div>}
+      {!unread && <QuotaReset resetAt={resetAt} now={now} className={styles.resetMeta} />}
     </div>
   )
 }
@@ -283,7 +297,9 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
         </div>
         <div className={styles.glance}>
           {svc.quotas.map((q) => (
-            <GlanceRow key={q.id} quota={q} value={quotaState[q.id]} stamp={quotaState[quotaTimeKey(q.id)]} now={now} pace={paceLabel(pace.get(q.id), q, quotaState[q.id], now)} needsReset={needsReset && trendQuotas.has(q.id)} />
+            <GlanceRow key={q.id} quota={q} value={quotaState[q.id]} stamp={quotaState[quotaTimeKey(q.id)]}
+              resetAt={quotaState[quotaResetKey(q.id)]} now={now} pace={paceLabel(pace.get(q.id), q, quotaState[q.id], now)}
+              needsReset={needsReset && trendQuotas.has(q.id)} />
           ))}
         </div>
       </summary>
@@ -296,6 +312,7 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
               value={quotaState[q.id]}
               onChange={(val) => onUpdate(svc.id, q.id, val)}
               stamp={quotaState[quotaTimeKey(q.id)]}
+              resetAt={quotaState[quotaResetKey(q.id)]}
               now={now}
               pace={paceLabel(pace.get(q.id), q, quotaState[q.id], now)}
             />

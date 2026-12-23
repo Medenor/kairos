@@ -77,6 +77,7 @@ export function getBarColor(consumedPct) {
 export const RESET_DATE_KEY = '__last_reset_date'
 export const QUOTA_TS_PREFIX = '__ts_'
 export const quotaTimeKey = (quotaId) => `${QUOTA_TS_PREFIX}${quotaId}`
+export const quotaResetKey = (quotaId) => `__reset_${quotaId}`
 export const WEEKLY_HISTORY_STORAGE_KEY = 'kairos:weekly-history'
 // v2 (feature 007): snapshots hold a `providers` map keyed by provider id. A v1 snapshot is read as a v2
 // one with no `providers`; its `services` map is the legacy section, carried verbatim and shown read-only.

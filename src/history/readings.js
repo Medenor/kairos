@@ -1,4 +1,4 @@
-import { quotaTimeKey } from '../utils.js'
+import { quotaResetKey, quotaTimeKey } from '../utils.js'
 
 export const READING_PREFIX = 'quota-reading:'
 export const READINGS_STORAGE_KEY = 'kairos:quota-readings'
@@ -11,6 +11,7 @@ export function validReading(reading) {
     typeof reading.providerId === 'string' && typeof reading.quotaId === 'string' &&
     typeof reading.label === 'string' && typeof reading.readAt === 'string' &&
     Number.isFinite(Date.parse(reading.readAt)) &&
+    (reading.resetAt === undefined || (typeof reading.resetAt === 'string' && Number.isFinite(Date.parse(reading.resetAt)))) &&
     ['currency', 'remaining_pct', 'consumed_pct'].includes(reading.type) &&
     Number.isFinite(reading.value) && reading.value >= 0 &&
     (reading.type === 'currency' ? typeof reading.currency === 'string' : reading.value <= 100))
@@ -23,12 +24,18 @@ export function readingsFromWrites(provider, writes) {
   return provider.quotas.flatMap((quota) => {
     const value = values.get(quota.id)
     const readAt = values.get(quotaTimeKey(quota.id))
+    const resetAt = values.get(quotaResetKey(quota.id))
     if (!Number.isFinite(value) || !readAt) return []
     return [{
       providerId: provider.id, quotaId: quota.id, label: quota.label, type: quota.type,
-      currency: quota.currency ?? null, value, readAt,
+      currency: quota.currency ?? null, value, readAt, ...(resetAt && { resetAt }),
     }]
   })
+}
+
+export function correctedReading(reading, value, readAt) {
+  const { resetAt: _resetAt, ...rest } = reading
+  return { ...rest, value, readAt }
 }
 
 export function loadReadings(storage) {

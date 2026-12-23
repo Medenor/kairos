@@ -57,9 +57,9 @@ export default function SummaryBar({ providers, state, onReset, onSync, syncStat
           <button className={styles.resetBtn} onClick={() => setConfirming(true)} title="Clear every quota reading (providers are kept)">
             Clear readings
           </button>
-          <button className={styles.syncBtn} onClick={onSync} title="Pull latest shared updates">
+          {onSync && <button className={styles.syncBtn} onClick={onSync} title="Pull latest shared updates">
             Sync
-          </button>
+          </button>}
         </>
       )}
       <div className={styles.syncMeta}>

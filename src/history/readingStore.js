@@ -1,5 +1,5 @@
 import { createRecordSync } from '../sync/recordSync.js'
-import { loadReadings, PENDING_CORRECTION, PENDING_CREATE, READINGS_STORAGE_KEY, validReading } from './readings.js'
+import { correctedReading, loadReadings, PENDING_CORRECTION, PENDING_CREATE, READINGS_STORAGE_KEY, validReading } from './readings.js'
 
 export function createReadingStore({ storage, api }) {
   let workspace = ''
@@ -157,7 +157,7 @@ export function createReadingStore({ storage, api }) {
         return false
       }
       const pending = row.pending === PENDING_CREATE ? PENDING_CREATE : PENDING_CORRECTION
-      return save([{ ...row.reading, value, readAt }], pending)
+      return save([correctedReading(row.reading, value, readAt)], pending)
     },
     refresh: () => sync.refresh({ full: true }),
     tick: sync.tick,

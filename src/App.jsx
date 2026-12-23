@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSharedQuotaState } from './hooks/useSharedQuotaState'
 import { useCatalogue } from './hooks/useCatalogue'
 import { useReadingHistory } from './hooks/useReadingHistory'
+import { useLocalWorkspace } from './hooks/useLocalWorkspace'
 import { currentReadings } from './history/currentReadings'
 import { readingWrites } from './providers/stateEffects'
 import { useNow } from './hooks/useNow'
@@ -30,7 +31,26 @@ const pages = [
   { id: 'settings', title: 'Settings', description: 'Manage automation, sync and workspace data.' },
 ]
 
-export default function App() {
+export default function App({ runtime, store }) {
+  return store ? <DedicatedDashboard runtime={runtime} store={store} /> : <SharedDashboard />
+}
+
+function SharedDashboard() {
+  const catalogue = useCatalogue()
+  const quota = useSharedQuotaState(catalogue.runtimeProviders, {
+    catalogue: catalogue.catalogue, removed: catalogue.removedTombstones,
+  })
+  const history = useReadingHistory(quota.workspaceId)
+  return <Dashboard catalogue={catalogue} quota={quota} history={history} />
+}
+
+function DedicatedDashboard({ runtime, store }) {
+  const workspace = useLocalWorkspace(store, runtime)
+  if (workspace.loading) return <p role="status">Opening local workspace…</p>
+  return <Dashboard {...workspace} />
+}
+
+function Dashboard({ catalogue, quota, history, localImport, localWrites }) {
   const [page, setPage] = useState(pages[0])
   const heading = useRef(null)
 
@@ -48,7 +68,6 @@ export default function App() {
     setPage(nextPage)
   }
 
-  const catalogue = useCatalogue()
   const providers = catalogue.runtimeProviders
   const removed = catalogue.removedTombstones
   const {
@@ -63,8 +82,7 @@ export default function App() {
     weeklyHistory,
     refreshWeeklyHistory,
     getProviderHistory,
-  } = useSharedQuotaState(providers, { catalogue: catalogue.catalogue, removed })
-  const history = useReadingHistory(workspaceId)
+  } = quota
   // Refreshed when readings change too: one captured or synced since the last tick is not in the future.
   const now = useNow({ refreshKey: history.readings })
 
@@ -73,12 +91,14 @@ export default function App() {
     [liveState, providers, workspaceReadings, now])
 
   function updateQuota(providerId, key, value) {
+    if (localWrites) return localWrites.updateQuota(providerId, key, value)
     const stamp = new Date()
     history.capture(providers.find((provider) => provider.id === providerId), readingWrites(providerId, key, value, stamp))
     updateLiveQuota(providerId, key, value, stamp)
   }
 
   function confirmQuotas(providerId) {
+    if (localWrites) return localWrites.confirmQuotas(providerId)
     const provider = providers.find((item) => item.id === providerId)
     const stamp = new Date()
     if (provider) {
@@ -93,7 +113,7 @@ export default function App() {
   }
 
   const [selectedTask, setSelectedTask] = useState(null)
-  const surplus = useSurplusStore({ workspaceId, quotaState: state, services: providers, now })
+  const surplus = useSurplusStore({ workspaceId, quotaState: state, services: providers, now, localOnly: Boolean(localWrites) })
   // Providers that keep surplus settings but whose profile no longer holds are shown as inactive, not erased.
   const inactiveProviders = catalogue.providers
     .filter((p) => surplus.policy.providers?.[p.id] && surplusProblems(p).length > 0)
@@ -102,17 +122,17 @@ export default function App() {
   // The catalogue persists state then definition; readings entered in a form are applied to the live
   // state right after, in the same event.
   function afterChange(result) {
-    if (result.ok && result.effects?.stateWrites?.length) {
+    if (!localWrites && result.ok && result.effects?.stateWrites?.length) {
       history.capture(result.catalogue.providers[result.effects.providerId], result.effects.stateWrites)
       applyStateEffects(result.effects)
     }
     return result
   }
-  const handleAddProvider = (input) => afterChange(catalogue.addProvider(input, { state, now: new Date() }))
-  const handleUpdateProvider = (id, input) => afterChange(catalogue.updateProvider(id, input, { state, now: new Date() }))
-  const handleDuplicateProvider = (id) => afterChange(catalogue.duplicateProvider(id, { state, now: new Date() }))
-  const handleDeleteProvider = (id) => {
-    const result = afterChange(catalogue.removeProvider(id, { state, now: new Date() }))
+  const handleAddProvider = async (input) => afterChange(await catalogue.addProvider(input, { state, now: new Date() }))
+  const handleUpdateProvider = async (id, input) => afterChange(await catalogue.updateProvider(id, input, { state, now: new Date() }))
+  const handleDuplicateProvider = async (id) => afterChange(await catalogue.duplicateProvider(id, { state, now: new Date() }))
+  const handleDeleteProvider = async (id) => {
+    const result = afterChange(await catalogue.removeProvider(id, { state, now: new Date() }))
     // The deleted provider's surplus settings go with it (a run in progress is stopped by the runner).
     if (result.ok && surplus.policy.providers?.[id]) surplus.updatePolicy((cur) => pruneProvider(cur, id))
     return result
@@ -139,8 +159,12 @@ export default function App() {
       <main className={styles.main}>
         <div className={styles.pageHeading}>
           <h1 ref={heading} tabIndex={-1}>{page.title}</h1>
-          <p className={styles.subtitle}>{page.description}</p>
+          <p className={styles.subtitle}>
+            {localWrites && page.id === 'settings' ? 'Manage local readings and surplus settings.' : page.description}
+          </p>
         </div>
+
+        {localWrites && !history.storageOk && <p role="alert">Local storage is unavailable. Check your browser settings and retry the save.</p>}
 
         <div hidden={page.id !== 'quotas'}>
           <div className={styles.dashboard}>
@@ -152,6 +176,7 @@ export default function App() {
                 runs={surplus.runs}
                 readings={workspaceReadings}
                 now={now}
+                localImport={localImport}
                 onUpdateQuota={updateQuota}
                 onConfirmQuotas={confirmQuotas}
                 onAdd={handleAddProvider}
@@ -245,7 +270,7 @@ export default function App() {
 
         <div hidden={page.id !== 'settings'} className={styles.stack}>
           <section>
-            <h2 className={styles.sectionLabel}>Readings and sync</h2>
+            <h2 className={styles.sectionLabel}>{localWrites ? 'Local readings' : 'Readings and sync'}</h2>
             <SummaryBar
               providers={providers}
               state={state}
@@ -270,7 +295,7 @@ export default function App() {
               onSetAutoRunEnabled={surplus.setAutoRunEnabled}
             />
           </section>
-          <section>
+          {!localWrites && <section>
             <h2 className={styles.sectionLabel}>Workspace data</h2>
             {workspaceId ? (
               <>
@@ -280,7 +305,7 @@ export default function App() {
             ) : (
               <p className={styles.subtitle}>Migration and backups appear once a shared workspace is set.</p>
             )}
-          </section>
+          </section>}
         </div>
       </main>
     </div>
