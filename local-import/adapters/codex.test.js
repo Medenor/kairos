@@ -142,6 +142,19 @@ test('marks entry and time ceilings as limited, and honors cancellation', async 
   await assert.rejects(() => read(root, { signal: AbortSignal.abort() }), { name: 'AbortError' })
 })
 
+test('still reads the rollouts found when the entry ceiling stops the directory walk', async (t) => {
+  const root = await makeFixture(t)
+  const content = line(rollout({ timestamp: at(), primary: quota(300, 42) }))
+  // Every file is a valid rollout, so whichever ones the capped walk reaches are readable.
+  for (let start = 0; start < 10001; start += 128) {
+    await Promise.all(Array.from({ length: Math.min(128, 10001 - start) },
+      (_, i) => writeRollout(root, 'many-' + (start + i), content)))
+  }
+  const result = await read(root, { monotonic: () => 0 })
+  assert.equal(result.scope, 'limited')
+  assert.equal(result.windows['5h'].usedPct, 42)
+})
+
 test('distinguishes missing sessions from an empty completed scan', async (t) => {
   const root = await makeFixture(t)
   assert.deepEqual(await read(root), { scope: 'complete', reason: 'missing' })

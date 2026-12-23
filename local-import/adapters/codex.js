@@ -71,11 +71,12 @@ async function collect(directory, depth, scan, files) {
   const dir = await opendir(directory)
   for await (const entry of dir) {
     if (scan.stopped()) return
-    scan.entries += 1
+    // Capping the directory walk keeps the rollouts found so far readable.
     if (scan.entries >= MAX_ENTRIES) {
       scan.limited = true
       return
     }
+    scan.entries += 1
     const path = join(directory, entry.name)
     try {
       if (depth < DATE_PARTS.length) {
@@ -161,7 +162,7 @@ export async function readCodex(
       signal?.throwIfAborted()
       const timedOut = monotonic() >= deadline
       if (timedOut) this.limited = true
-      return this.entries >= MAX_ENTRIES || timedOut
+      return timedOut
     },
   }
   const files = []

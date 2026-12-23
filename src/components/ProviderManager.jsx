@@ -42,6 +42,7 @@ export default function ProviderManager({
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
+  const [deleteFailure, setDeleteFailure] = useState(null)
   const [focusName, setFocusName] = useState(false)
 
   const readingsByProvider = useMemo(() => {
@@ -69,8 +70,21 @@ export default function ProviderManager({
   }
 
   async function confirmDelete(id) {
-    const result = await onDelete(id)
-    if (result?.ok) setDeletingId(null)
+    setDeleteFailure(null)
+    let result
+    try {
+      result = await onDelete(id)
+    } catch {
+      result = null
+    }
+    if (result?.ok) {
+      setDeletingId(null)
+      return
+    }
+    setDeleteFailure({
+      id,
+      message: result?.errors?.[0]?.message ?? 'The provider could not be deleted. Check local storage and retry.',
+    })
   }
 
   // The copy opens in edit mode with the name focused, so it can be renamed right away.
@@ -188,6 +202,7 @@ export default function ProviderManager({
               <DeleteProviderDialog
                 provider={stored[svc.id]}
                 runs={runs}
+                error={deleteFailure?.id === svc.id ? deleteFailure.message : ''}
                 onConfirm={() => confirmDelete(svc.id)}
                 onCancel={() => setDeletingId(null)}
               />

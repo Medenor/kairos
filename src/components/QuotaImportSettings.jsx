@@ -16,13 +16,19 @@ function BindingForm({ provider, binding, localImport }) {
   const id = useId()
   const [draft, setDraft] = useState(binding)
   const [status, setStatus] = useState('')
+  const bindingKey = JSON.stringify(binding)
+  // Follow the stored binding without remounting, so the save confirmation survives it.
+  const [seenKey, setSeenKey] = useState(bindingKey)
+  if (seenKey !== bindingKey) {
+    setSeenKey(bindingKey)
+    setDraft(binding)
+  }
   const [saving, setSaving] = useState(false)
   const { sources } = localImport.runtime
   const targets = provider.quotas.filter(isPercentageQuota)
   const missingSource = draft.sourceId && !sources.some(({ id }) => id === draft.sourceId)
   const validation = validateBinding(provider, draft, sources)
   const draftKey = JSON.stringify(draft)
-  const bindingKey = JSON.stringify(binding)
 
   async function submit(event) {
     event.preventDefault()
@@ -84,7 +90,7 @@ export default function QuotaImportSettings({ provider, localImport, now }) {
       <details>
         <summary>Quota import settings</summary>
         {runtime.sources.length === 0 && <p>Add a source preset to the launcher configuration and restart it.</p>}
-        <BindingForm key={JSON.stringify(binding)} provider={provider} binding={binding} localImport={localImport} />
+        <BindingForm key={provider.id} provider={provider} binding={binding} localImport={localImport} />
       </details>
       {!runtime.capability && <p role="status">Reopen the launch URL from the terminal to authorize quota import.</p>}
       {binding.sourceId && bindingMessages[status] && <p role="status">{bindingMessages[status]}</p>}

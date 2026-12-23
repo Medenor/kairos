@@ -54,16 +54,17 @@ async function builtAssets(distDir, sources) {
       html.matchAll(/\b(?:src|href)=(["'])(?:\.\/|\/)assets\/([\w-]+\.(?:js|css|webp))\1/g),
       match => match[2],
     ))
-    if (bundled.size) {
-      if (!files.some(file => file.name === 'assets' && file.isDirectory())) throw new Error()
+    const hasAssets = files.some(file => file.name === 'assets' && file.isDirectory())
+    if (bundled.size && !hasAssets) throw new Error()
+    if (hasAssets) {
+      // Serve every built asset, so chunks loaded later and files referenced from CSS resolve too.
       const assets = await readdir(join(distDir, 'assets'), { withFileTypes: true })
-      for (const name of bundled) {
-        if (!assets.some(asset => asset.name === name && asset.isFile())) throw new Error()
-        staticFiles.set('/assets/' + name, {
-          type: ASSET_TYPES.get(extname(name)),
-          data: await readFile(join(distDir, 'assets', name)),
-        })
+      for (const asset of assets) {
+        const type = /^[\w.-]+$/.test(asset.name) ? ASSET_TYPES.get(extname(asset.name)) : undefined
+        if (!asset.isFile() || !type) continue
+        staticFiles.set('/assets/' + asset.name, { type, data: await readFile(join(distDir, 'assets', asset.name)) })
       }
+      for (const name of bundled) if (!staticFiles.has('/assets/' + name)) throw new Error()
     }
   } catch {
     throw new Error('Could not load the dashboard bundle. Run npm run build first.')

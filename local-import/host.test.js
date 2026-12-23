@@ -17,7 +17,8 @@ async function fixture(t) {
   await mkdir(join(directory, 'assets'))
   await writeFile(join(directory, 'index.html'), '<html><body><script src="./assets/index-example.js"></script></body></html>')
   await writeFile(join(directory, 'assets', 'index-example.js'), 'export {}')
-  await writeFile(join(directory, 'assets', 'extra-example.js'), 'private')
+  await writeFile(join(directory, 'assets', 'lazy-chunk-example.js'), 'export {}')
+  await writeFile(join(directory, 'assets', 'notes-example.txt'), 'private')
   await writeFile(join(directory, 'private.txt'), 'private')
   await symlink('../private.txt', join(directory, 'assets', 'secret-example.js'))
   return directory
@@ -120,7 +121,9 @@ test('only allowlisted static assets and sanitized reader responses are served',
   assert.ok(!home.text.includes(source.label))
   assert.ok(!home.text.includes(new URL(host.launchUrl).hash.slice('#kairos-local-import='.length)))
   assert.equal((await send(host, { method: 'GET', path: '/assets/index-example.js' })).status, 200)
-  for (const path of ['/assets/secret-example.js', '/assets/extra-example.js', '/private.txt', '/api/records', '/index.html', endpoint + '?x=1']) {
+  // Chunks loaded later are built assets too, even though index.html does not name them.
+  assert.equal((await send(host, { method: 'GET', path: '/assets/lazy-chunk-example.js' })).status, 200)
+  for (const path of ['/assets/secret-example.js', '/assets/notes-example.txt', '/private.txt', '/api/records', '/index.html', endpoint + '?x=1']) {
     assert.equal((await send(host, { method: 'GET', path })).status, 404, path)
   }
 
