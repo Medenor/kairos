@@ -30,15 +30,15 @@ The source preset file explicitly selects trusted local paths. Codex scanning op
 
 ## Automatic local quota sync
 
-The optional `quota-sync` agent (feature 010) writes local Codex and Claude Code quota readings to the shared-state service so the production dashboard updates by itself. It relaxes two rules of the [local import](#local-cli-quota-import) above on purpose, at the owner's request: a reading is saved without a review step, and it reaches shared state. The mitigations:
+The optional `quota-sync` agent writes local Codex, Claude Code and Orca quota readings to the shared-state service so the production dashboard updates by itself. It relaxes two rules of the [local import](#local-cli-quota-import) above on purpose, at the owner's request: a reading is saved without a review step, and it reaches shared state. The mitigations:
 
 | Question | Answer |
 | --- | --- |
-| What does it write? | Only for quotas you mapped during `setup`, only percentage quotas: the quota value, its reading stamp and its reset instant, one reading history row per written reading (with a `source` of `codex` or `claude`), and one status record per source kind. Never provider definitions, schedules, history anchors, ideas, policy, surplus records, currency quotas or any unmapped quota. |
+| What does it write? | Only for quotas you mapped during `setup`, only percentage quotas: the quota value, its reading stamp and its reset instant, one reading history row per written reading (with a `source` of `codex`, `claude`, `orca-codex` or `orca-claude`), and one status record per source kind. Never provider definitions, schedules, history anchors, ideas, policy, surplus records, currency quotas or any unmapped quota. |
 | Which reading wins? | The shared 009 rules, as pure functions used by both the agent and the dashboard: stale, expired, invalid and unknown-reset windows are skipped, an observation that is not newer than what the dashboard shows is skipped (a newer manual or other-device reading always wins), a duplicate does not refresh the age, and a version conflict is re-read and decided again. |
 | What leaves the machine? | Percentages, observation and reset times, the source kind and status. Not paths, source labels or ids, session or account identifiers, or raw records. A test captures every request body and checks it against an allowlist. |
 | Does it open a port? | No. It is a client only, with no listening socket. The 009 loopback reader and its capability link are not used. |
-| What does it read? | Only the configured preset paths, with the 009 bounds. No credential store, no provider request. |
+| What does it read? | Only the configured preset paths. Orca reads use read-only regular-file access, a 2 MiB cap and the existing time limit. The preset path, exact account selector and raw points stay local. The agent skips credential stores and makes zero provider requests. |
 | What is stored locally? | `sync.json` (mapping and API base) and `sync-status.json`, both mode `0600` in the preset directory, and a launchd definition that holds absolute paths and the interval but no environment variable or secret. |
 | How does the dashboard treat the records? | As untrusted data. A status record that does not validate is ignored, and the dashboard never lets a synced value or status authorise anything. |
 

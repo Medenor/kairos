@@ -1,16 +1,25 @@
-import { quotaResetKey, quotaTimeKey } from '../utils.js'
+import { getConsumedPct, quotaResetKey, quotaTimeKey } from '../utils.js'
 
 export const READING_PREFIX = 'quota-reading:'
 export const READINGS_STORAGE_KEY = 'kairos:quota-readings'
 export const PENDING_CREATE = 'create'
 export const PENDING_CORRECTION = 'correction'
 
-// A reading row written by the automatic local sync carries the kind of CLI it came from. Anything else
+// A reading row written by the automatic local sync carries the kind of source it came from. Anything else
 // in `source` is ignored, so the row stays valid and is simply not attributed.
-export const READING_SOURCES = Object.freeze(['codex', 'claude'])
+export const READING_SOURCES = Object.freeze(['codex', 'claude', 'orca-claude', 'orca-codex'])
 
 export function readingSource(reading) {
   return READING_SOURCES.includes(reading?.source) ? reading.source : null
+}
+
+// A single ordering for history overlays and source badges.
+export function isNewerReading(reading, previous) {
+  if (!previous) return true
+  const time = Date.parse(reading.readAt) - Date.parse(previous.readAt)
+  if (time) return time > 0
+  const consumption = getConsumedPct(reading, reading.value) - getConsumedPct(previous, previous.value)
+  return consumption ? consumption > 0 : reading.id < previous.id
 }
 
 export function validReading(reading) {

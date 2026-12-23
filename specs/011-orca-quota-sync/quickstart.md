@@ -34,3 +34,14 @@ Prepare local fixture presets and corresponding scratch sync mappings using the 
 3. If a turn does not change a rounded percentage or reset, record that outcome and observe for up to 30 minutes per provider from its first representative turn. Allow for Orca polling and write batching as described in [research](research.md). If no changed point appears by the deadline, mark the run inconclusive and leave live validation open for that provider.
 4. Run the sync on the scratch backend after each changed point is available. Verify provenance and age against the embedded timestamps. Replay the same point and confirm the age was not reset and no history row was added.
 5. Record app version, provider, window and timing evidence with local paths, account identifiers and chat contents omitted. Stop the scratch services after verification.
+
+## Verification evidence
+
+The fixture run used a separate loopback port and temporary SQLite database. It exercised the CLI dry-run, run and status commands, both Orca kinds and all four mapped windows, remaining-percentage conversion, independent freshness and reset timestamps, format failure and recovery, and a replay with zero writes. Dashboard rendering tests checked attribution and age, including equal-time rows in both input orders. The payload boundary test captured writes to the configured service.
+
+Live smoke test on Orca 1.4.320, 2026-12-23. Times are UTC. The watcher started at 16:05:35. The operator confirmed both turns without giving exact send times.
+
+| Provider | Window | Observation time | First seen on disk | Isolated dashboard and replay |
+| --- | --- | --- | --- | --- |
+| Codex | 5 h | 16:06:12 | 16:11:15 | From Orca. Replay preserved the observation timestamp and added zero rows. |
+| Claude | Pending | — | — | Live observation in progress. |

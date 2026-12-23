@@ -141,13 +141,31 @@ The first useful capture arrives after a Claude Code API response supplies subsc
 
 ## Automatic local quota sync (optional)
 
-The automatic sync writes your Codex and Claude Code quota readings straight into the production dashboard, so you stop typing them. It runs on the machine that holds the CLI data, reads it with the same readers as the local import above, and writes the result to your shared-state service. Every device that shows the dashboard then sees the values through normal sync. It needs the [shared backend](#shared-stack-backend--frontend) and a provider with percentage quotas in the dashboard. Specification: [`specs/010-local-import-bridge`](../specs/010-local-import-bridge/spec.md).
+Automatic sync reads quota observations from Codex sessions, Claude Code status-line captures or Orca's local readings file. It runs on the machine that holds those files and publishes the mapped readings to your shared-state service. Every device using the shared dashboard can see the results. It requires the [shared backend](#shared-stack-backend--frontend) and a provider with percentage quotas in the dashboard.
 
 ### Prerequisites
 
 - Node.js 26 or newer, no extra npm packages, and this repository built or checked out on that machine.
-- The preset file from the [local import](#local-cli-quota-import-optional) with a Codex source and, for Claude Code, the [status-line wrapper](#connect-claude-codes-status-line). The sync reads the capture file the wrapper writes.
+- A local presets file. For terminal sources, see [local import](#local-cli-quota-import-optional) and the [Claude Code status-line wrapper](#connect-claude-codes-status-line). For Orca, configure the readings file and account below.
 - The shared-state API reachable from that machine (for example `http://<host>:8888/api/v1`). The service's `LAN_ONLY` rule applies: a machine outside the allowed subnets is refused and shown as `backend_rejected`.
+
+### Add Orca presets
+
+In a version 1 presets file, add the entries you need to the `sources` array. Use the actual path to the `orca-usage-readings.json` file that Orca writes on your machine. Relative paths resolve from the presets file's directory.
+
+```json
+{
+  "schemaVersion": 1,
+  "sources": [
+    { "id": "app-claude", "label": "Orca Claude", "kind": "orca-claude", "readingsPath": "./orca-usage-readings.json", "account": "example" },
+    { "id": "app-codex", "label": "Orca Codex", "kind": "orca-codex", "readingsPath": "./orca-usage-readings.json", "account": "default" }
+  ]
+}
+```
+
+Choose the exact account key for each provider in the local file. In a key such as `local|claude|example|session`, the account is `example`. Use `default` only when you want the series with that exact key. Keep the preset file private. Automatic sync accepts at most one preset of each Orca kind. Use a classic-only presets file for the manual-import launcher.
+
+Orca controls when it refreshes quotas and when it persists changed observations. Orca 1.4.320 defaults to polling every 15 minutes while watched and batches changed readings for five minutes before writing. A completed chat turn or a quota refresh can leave the file unchanged. Kairos uses the observation timestamp inside each stored point. Replaying a point preserves its age.
 
 ### Set up once
 
@@ -155,7 +173,7 @@ The automatic sync writes your Codex and Claude Code quota readings straight int
 npm run quota-sync -- setup --config ~/kairos-presets/presets.json [--interval 300] [--api-base http://<host>:8888/api/v1]
 ```
 
-`setup` checks the service, lists your providers and their percentage quotas, and asks which quota each source window (`5h` and `7d`) should update. Removed providers and currency quotas are not offered. A quota can feed from one source only. It then prints what will leave the machine and asks for `y` before it writes anything. After that it stores the mapping in `sync.json` beside the preset file (mode `0600`), installs a macOS LaunchAgent `local.kairos.quota-sync` that runs at login and every interval (default 5 minutes, allowed 60 to 3600 seconds), and runs one refresh. Run `setup` again to change the mapping or the interval.
+`setup` checks the service, lists your providers and their percentage quotas, and asks which quota each source window (`5h` and `7d`) should update. Removed providers and currency quotas are not offered. A quota can accept both the terminal and Orca sources for the same provider family and window. The newest eligible incoming point wins, with terminal precedence when incoming timestamps tie. A saved reading at the same or a newer instant keeps precedence. It then prints what will leave the machine and asks for `y` before it writes anything. After that it stores the mapping in `sync.json` beside the preset file (mode `0600`), installs a macOS LaunchAgent `local.kairos.quota-sync` that runs at login and every interval (default 5 minutes, allowed 60 to 3600 seconds), and runs one refresh. Run `setup` again to change the mapping or the interval.
 
 On a system without launchd, `setup` prints a cron line and a systemd timer instead, built from the same command. Install one of them by hand.
 
@@ -168,17 +186,17 @@ On a system without launchd, `setup` prints a cron line and a systemd timer inst
 | `npm run quota-sync -- stop` | Unloads the job and keeps it from loading at login. Configuration and readings stay. |
 | `npm run quota-sync -- uninstall --config <presets.json> [--purge-config]` | Removes the job and clears the sync status from the dashboard (run it while the service is reachable). Readings stay. `--purge-config` also removes `sync.json` and the local status copy. |
 
-A synced value shows "From Codex" or "From Claude Code" next to its age, and "Old reading" once it is older than 5 hours (5-hour window) or 12 hours (7-day window). A reading you type by hand that is newer than the last observation is never overwritten. If the sync stops or a CLI changes its output, the Quotas page shows a notice that names the source and the cause, with the last time it worked.
+A synced value shows “From Codex”, “From Claude Code” or “From Orca” next to its age, and "Old reading" once it is older than 5 hours (5-hour window) or 12 hours (7-day window). A reading you type by hand that is newer than the last observation is never overwritten. If the sync stops or a source fails, the Quotas page shows a notice that names the source and the cause, with the last time it worked.
 
 ### When the dashboard shows a notice
 
 | Cause | Meaning and fix |
 | --- | --- |
-| `missing` | No Codex sessions folder, or no Claude Code capture file yet. Use the CLI once, and check the preset paths and the status-line wrapper. |
+| `missing` | Check the configured Orca readings file, Codex sessions folder or Claude Code capture file. For a terminal source, use the CLI once and check the status-line wrapper if applicable. |
 | `unreadable` | The source could not be read. Check permissions of the configured paths. |
-| `incompatible` | The CLI's output is no longer recognized. Update Kairos, or report the issue. Manual entry still works. |
-| `no_snapshot` | No quota reading has been recorded yet. Use the CLI once. |
-| `scan_limited` | The bounded scan reached its limit before finding a reading. |
+| `incompatible` | Kairos could not recognize the source format. Verify the Orca preset points to the quota readings file. Update Kairos or report the issue if the format changed. |
+| `no_snapshot` | Check the exact Orca account selector and refresh quota usage in Orca. For terminal sources, use the CLI to produce a reading. |
+| `scan_limited` | The Orca readings file exceeds 2 MiB or a terminal scan reached its limit. |
 | `backend_unreachable` | This machine could not reach the shared service. The status is kept locally and sent once it answers. |
 | `backend_rejected` | The service refused this machine (outside `ALLOWED_SUBNETS`). |
 | `mapping_broken` | A mapped quota was deleted or changed type. Run `setup` again. |
@@ -186,7 +204,7 @@ A synced value shows "From Codex" or "From Claude Code" next to its age, and "Ol
 
 ### What leaves the machine
 
-Only quota percentages, observation and reset times, the source kind (`codex` or `claude`) and the sync status go to your shared-state service. No file path, source label or id, session or account identifier, or raw record is sent. The sync opens no listening port, reads no credential store and makes no provider request. The [local import](#local-cli-quota-import-optional) dedicated dashboard remains the manual route, where each reading is reviewed before it is saved. See [the security model](SECURITY.md#automatic-local-quota-sync).
+Only quota percentages, observation and reset times, the source kind (`codex`, `claude`, `orca-codex` or `orca-claude`) and the sync status go to your shared-state service. No file path, source label or id, session or account identifier, or raw record is sent. The sync opens no listening port, reads no credential store and makes no provider request. The [local import](#local-cli-quota-import-optional) dedicated dashboard remains the manual route, where each reading is reviewed before it is saved. See [the security model](SECURITY.md#automatic-local-quota-sync).
 
 ## Surplus runner (optional)
 

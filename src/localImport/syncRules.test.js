@@ -154,8 +154,8 @@ test('the newest reading row with a source decides the badge for a quota', () =>
   assert.equal(map.has('p_a:q_third'), false)
   const manualNewer = syncedSources([row('1', at(-10 * MIN), 'codex'), row('2', at(-MIN), null)])
   assert.equal(manualNewer.has('p_a:q_week'), false)
-  // On an exact tie the unattributed row wins.
-  assert.equal(syncedSources([row('1', at(-MIN), 'codex'), row('2', at(-MIN), null)]).size, 0)
+  // On an exact time and consumption tie the smaller reading ID wins.
+  assert.equal(syncedSources([row('1', at(-MIN), 'codex'), row('2', at(-MIN), null)]).get('p_a:q_week').source, 'codex')
 })
 
 const record = (kind, payload, extra = {}) => ({ record_type: 'routing_config', logical_key: `quota-sync-status:${kind}`, version: 1, payload, ...extra })

@@ -99,3 +99,13 @@ test('two sources with trouble get one notice with both', () => {
   assert.match(html, /Claude Code sync/)
   assert.equal(html.match(/<section/g).length, 1)
 })
+
+test('names each Orca source and explains its file or account problem', () => {
+  const html = render({
+    'orca-claude': status('orca-claude', { problem: { reason: 'incompatible', since: at(-MIN) }, lastSuccessAt: at(-25 * MIN) }),
+    'orca-codex': status('orca-codex', { problem: { reason: 'no_snapshot', since: at(-MIN) }, lastSuccessAt: null }),
+  })
+  assert.match(html, /Orca Claude sync.*format.*readings file/)
+  assert.match(html, /Orca Codex sync.*selected Orca account/)
+  assert.ok(html.includes(when(-25 * MIN)))
+})

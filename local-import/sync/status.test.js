@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { ApiClientError } from '../../runner/api-client.js'
 import { PROBLEM_REASONS, validStatus } from '../../src/localImport/syncRules.js'
 import { runSync } from './run.js'
-import { buildStatus, heartbeatSeconds, loadLocalStatuses, needsPublish, recordStatuses, saveLocalStatuses } from './status.js'
+import { buildStatus, heartbeatSeconds, loadLocalStatuses, needsPublish, recordStatuses, retireStatuses, saveLocalStatuses } from './status.js'
 import { MIN, NOW, SOURCES, at, fakeReader, observation, startWorld } from './sync.testkit.js'
 
 async function withWorld(fn) {
@@ -206,3 +206,31 @@ test('the local copy ignores anything that is not a valid status', async () => {
     await rm(dir, { force: true, recursive: true })
   }
 })
+
+test('Orca statuses retain successful times across independent failures and retire by kind', () => withWorld(async (world, localFile) => {
+  const kinds = ['orca-claude', 'orca-codex']
+  const update = async (now, outcomes) => recordStatuses({
+    client: world.client, localFile, now, intervalSeconds: 300,
+    result: {
+      sources: kinds.map((kind, index) => ({ kind, scope: 'complete', ...outcomes[index] })),
+      statusRecords: Object.fromEntries(kinds.map(kind => [kind, remote(world, kind)])),
+    },
+  })
+  const good = { outcome: 'ok', lastObservedAt: at(-MIN) }
+  assert.deepEqual((await update(NOW, [good, good])).published.sort(), [...kinds].sort())
+  assert.deepEqual((await update(NOW + MIN, [good, good])).published, [])
+  const absent = { outcome: 'problem', reason: 'no_snapshot' }
+  const changed = await update(NOW + 2 * MIN, [absent, good])
+  assert.deepEqual(changed.published, ['orca-claude'])
+  assert.equal(changed.statuses['orca-claude'].lastSuccessAt, at(MIN))
+  assert.equal(changed.statuses['orca-claude'].lastObservedAt, at(-MIN))
+  assert.equal(remote(world, 'orca-claude').payload.problem.reason, 'no_snapshot')
+  assert.equal(remote(world, 'orca-codex').payload.problem, null)
+  await update(NOW + 15 * MIN, [good, { outcome: 'problem', reason: 'incompatible' }])
+  assert.equal(remote(world, 'orca-claude').payload.problem, null)
+  assert.equal(remote(world, 'orca-codex').payload.problem.reason, 'incompatible')
+  await retireStatuses({ client: world.client, kinds: ['orca-claude'], localFile })
+  assert.equal(remote(world, 'orca-claude').payload.retired, true)
+  assert.equal(remote(world, 'orca-codex').payload.problem.reason, 'incompatible')
+  assert.deepEqual(Object.keys(await loadLocalStatuses(localFile)), ['orca-codex'])
+}))

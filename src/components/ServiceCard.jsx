@@ -18,7 +18,7 @@ import { USUAL_THRESHOLD_PTS, weeklyPaces } from '../history/pace'
 import { readingsForPace } from '../history/currentReadings'
 import { historyPeriods, parseResetAnchor } from '../history/periods'
 import { formatQuotaAge } from '../surplus/quotaAge'
-import { SOURCE_NAMES, isOldSync, syncedSources } from '../localImport/syncRules'
+import { readingSourceLabel, isOldSync, syncedSources } from '../localImport/syncRules'
 import styles from './ServiceCard.module.css'
 
 const pad2 = (n) => String(n).padStart(2, '0')
@@ -60,7 +60,7 @@ function SyncedFrom({ sync, now }) {
   if (!sync) return null
   return (
     <>
-      <span className={styles.syncSource}>From {SOURCE_NAMES[sync.source]}{' · '}</span>
+      <span className={styles.syncSource}>From {readingSourceLabel(sync.source)}{' · '}</span>
       {isOldSync(sync, now) && <><span className={styles.syncOld}>Old reading</span>{' · '}</>}
     </>
   )
@@ -293,7 +293,7 @@ export default function ServiceCard({ svc, quotaState = {}, onUpdate, onConfirm,
     resetDate, resetTime, resetTimeZone, now: nowMs, readings: readingsForPace(svc, quotaState, readings, nowMs), quotaIds: trendQuotas,
   }), [resetDate, resetTime, resetTimeZone, nowMs, readings, trendQuotas, svc, quotaState])
   const needsReset = trendQuotas.size > 0 && !pace.size
-  const synced = useMemo(() => syncedSources(readings), [readings])
+  const synced = useMemo(() => syncedSources(readings, svc, nowMs), [readings, svc, nowMs])
 
   return (
     <details className={styles.card} open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>

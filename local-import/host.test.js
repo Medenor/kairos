@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { loadConfig } from './config.js'
 import { startHost } from './host.js'
 
@@ -199,4 +201,17 @@ test('configuration versions, IDs and kind-specific paths are validated without 
     await writeFile(config, JSON.stringify(value))
     await assert.rejects(loadConfig(config))
   }
+})
+
+test('the manual-import launcher refuses Orca presets before listening', async t => {
+  const config = join(await fixture(t), 'presets.json')
+  await writeFile(config, JSON.stringify({
+    schemaVersion: 1,
+    sources: [{ id: 'app', kind: 'orca-claude', label: 'Orca', readingsPath: 'orca.json', account: 'default' }],
+  }))
+  const launcher = fileURLToPath(new URL('./host.js', import.meta.url))
+  const result = spawnSync(process.execPath, [launcher, '--config', config], { encoding: 'utf8', timeout: 5000 })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /Invalid or duplicate quota source/)
+  assert.equal(result.stdout, '')
 })

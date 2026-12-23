@@ -4,7 +4,7 @@
 // every source is healthy, when no sync is installed, and for a status it cannot read.
 import { dateTimeFormatter } from '../dateFormat'
 import { WINDOWS } from '../localImport/model'
-import { SOURCE_NAMES, SYNC_SOURCES, sourceState } from '../localImport/syncRules'
+import { SOURCE_NAMES, SYNC_SOURCES, isOrcaSource, sourceState } from '../localImport/syncRules'
 import styles from './QuotaSyncNotice.module.css'
 
 const CAUSES = {
@@ -16,6 +16,14 @@ const CAUSES = {
   backend_unreachable: 'this computer could not reach the shared service.',
   backend_rejected: 'the shared service refused this computer (it is outside the allowed network).',
   mapping_broken: 'a mapped quota was deleted or changed type, or its source left the presets file. Run setup again to map it.',
+}
+
+const ORCA_CAUSES = {
+  missing: 'the configured Orca readings file was not found. Check the preset path and make sure Orca has recorded quota usage.',
+  unreadable: 'the configured Orca readings file could not be read. Check the path and its permissions.',
+  incompatible: 'the format of the Orca readings file is not recognized. Check that the preset points to the quota readings file and update Kairos or report the issue if Orca changed its format.',
+  no_snapshot: 'the selected Orca account has no quota readings. Check the account in the local preset and refresh quota usage in Orca.',
+  scan_limited: 'the Orca readings file exceeds the 2 MiB limit.',
 }
 
 const WINDOW_NAMES = { '5h': '5-hour', '7d': '7-day' }
@@ -30,7 +38,9 @@ function describe(state, format) {
     return `not reporting since ${format(state.checkedAt)}. The values shown may be out of date.`
   }
   const worked = state.lastSuccessAt ? `It last worked ${format(state.lastSuccessAt)}.` : 'It has not worked yet.'
-  return `has a problem: ${CAUSES[state.problem.reason]}${affected(state.problem.windows)} ${worked}`
+  const reason = state.problem.reason
+  const cause = (isOrcaSource(state.kind) && ORCA_CAUSES[reason]) || CAUSES[reason]
+  return `has a problem: ${cause}${affected(state.problem.windows)} ${worked}`
 }
 
 export default function QuotaSyncNotice({ statuses, now = new Date() }) {

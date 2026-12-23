@@ -9,7 +9,7 @@ import { startFakeService } from './fakeService.js'
 import { JOB_LABEL } from './schedule.js'
 import { createReader } from '../read.js'
 import { captureClaude } from '../capture-claude.js'
-import { NOW, claudeInput, rollout, writeRollout } from '../adapters/fixtures.js'
+import { NOW, claudeInput, orcaReadings, rollout, writeRollout } from '../adapters/fixtures.js'
 import { sampleMonthly, samplePayg, WEEKLY_ID, WEEKLY_Q_SESSION, WEEKLY_Q_WEEK } from '../../src/providers/fixtures/sampleProviders.js'
 import { toTombstone } from '../../src/providers/records.js'
 import { CLAUDE_ID, CLAUDE_Q_SESSION, CLAUDE_Q_WEEK, claudeProvider, codexProvider } from './sync.testkit.js'
@@ -206,4 +206,15 @@ test('a login job that cannot be loaded fails with a message and no stack or pat
   assert.equal(await w.call(FULL, [], { job }), 1)
   assert.match(w.errors.join('\n'), /^job_failed: /)
   assert.equal(w.errors.join('\n').includes(w.root), false)
+})
+
+test('setup offers an Orca preset the classic targets for the matching windows', async (t) => {
+  const w = await world(t)
+  const presets = JSON.parse(await readFile(w.presets, 'utf8'))
+  presets.sources.push({ id: 'app', kind: 'orca-codex', label: 'Orca Codex', account: 'default', readingsPath: 'orca.json' })
+  await writeFile(w.presets, JSON.stringify(presets))
+  await writeFile(join(w.root, 'orca.json'), JSON.stringify(orcaReadings()))
+  assert.equal(await w.call([...FULL.slice(0, -1), '1', '1', '1', 'y']), 0, w.errors.join('\n'))
+  const { mappings } = await loadSyncConfig(w.sync)
+  assert.deepEqual(mappings.app, { ...mappings['my-codex'], kind: 'orca-codex' })
 })

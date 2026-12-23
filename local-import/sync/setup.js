@@ -8,7 +8,7 @@ import { loadConfig } from '../config.js'
 import { WINDOWS, isPercentageQuota } from '../../src/localImport/model.js'
 import {
   ConfigError, DEFAULT_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS, MIN_INTERVAL_SECONDS,
-  bindingsStatus, loadSyncConfig, syncConfigPath, writeSyncConfig,
+  bindingsStatus, canShareTarget, loadSyncConfig, syncConfigPath, writeSyncConfig,
 } from './config.js'
 import { health, resolveWorkspace, createSyncClient } from './apiClient.js'
 import { clientFor, performRun } from './execute.js'
@@ -76,9 +76,14 @@ async function chooseMapping({ ask, out }, source, providers, existing, blocked)
     const provider = picked.keep ? kept : picked.item.provider
     const sameProvider = Boolean(kept) && provider.id === kept.id
     const windows = {}
-    const taken = new Set(blocked)
+    const taken = new Set()
     for (const window of WINDOWS) {
-      const quotas = percentageQuotas(provider).filter(({ id }) => !taken.has(`${provider.id}:${id}`))
+      const quotas = percentageQuotas(provider).filter(({ id }) => {
+        const key = `${provider.id}:${id}`
+        const previous = blocked.get(key) ?? []
+        return !taken.has(id) && (previous.length === 0
+          || (previous.length === 1 && canShareTarget(previous[0], { kind: source.kind, window })))
+      })
       const heldId = sameProvider ? existing.windows[window] : null
       const heldQuota = quotas.find(({ id }) => id === heldId)
       const answer = await choose({ ask, out }, {
@@ -90,7 +95,7 @@ async function chooseMapping({ ask, out }, source, providers, existing, blocked)
       const quota = answer.keep ? heldQuota : answer.item?.quota
       if (!quota) continue
       windows[window] = quota.id
-      taken.add(`${provider.id}:${quota.id}`)
+      taken.add(quota.id)
     }
     if (Object.keys(windows).length > 0) return { providerId: provider.id, windows }
     out(`Map at least one window for ${source.id}, or choose - to skip this source.`)
@@ -135,7 +140,9 @@ export async function setupCommand(values, deps) {
   const interactive = deps.ask ? { ask: deps.ask, close() {} } : interactiveAsk()
   const io = { ask: interactive.ask, out }
   try {
-    const sources = await loadConfig(presets)
+    const sources = await loadConfig(presets, { allowOrca: true }).catch((error) => {
+      throw new ConfigError('config_invalid', error.message)
+    })
     const configPath = syncConfigPath(presets)
     const previous = await previousConfig(configPath, out)
     const intervalSeconds = checkInterval(values.interval, previous?.intervalSeconds ?? DEFAULT_INTERVAL_SECONDS)
@@ -167,18 +174,21 @@ export async function setupCommand(values, deps) {
       throw new Stop('no_percentage_quota', 'The dashboard has no provider with a percentage quota. Add one first.')
     }
 
-    const mappings = {}
-    const blocked = new Set()
+    const entries = []
+    const blocked = new Map()
     for (const source of sources) {
       const mapping = await chooseMapping(io, source, providers, previous?.mappings[source.id], blocked)
       if (!mapping) continue
-      mappings[source.id] = { kind: source.kind, ...mapping }
-      for (const quotaId of Object.values(mapping.windows)) blocked.add(`${mapping.providerId}:${quotaId}`)
+      entries.push([source.id, { kind: source.kind, ...mapping }])
+      for (const [window, quotaId] of Object.entries(mapping.windows)) {
+        const key = `${mapping.providerId}:${quotaId}`
+        blocked.set(key, [...(blocked.get(key) ?? []), { kind: source.kind, window }])
+      }
     }
-    if (Object.keys(mappings).length === 0) throw new Stop('nothing_mapped', 'No source was mapped. Nothing was changed.')
+    if (entries.length === 0) throw new Stop('nothing_mapped', 'No source was mapped. Nothing was changed.')
 
     const config = {
-      schemaVersion: 1, apiBase, intervalSeconds, ...(previous?.workspaceId && { workspaceId: previous.workspaceId }), mappings,
+      schemaVersion: 1, apiBase, intervalSeconds, ...(previous?.workspaceId && { workspaceId: previous.workspaceId }), mappings: Object.fromEntries(entries),
     }
     const invalid = bindingsStatus(config, providers, sources).find(({ status }) => status !== 'valid')
     if (invalid) throw new Stop('config_invalid', `The mapping for ${invalid.sourceId} is not valid (${invalid.status}).`)

@@ -70,3 +70,12 @@ export async function startWorld({ providers = [codexProvider(), claudeProvider(
 }
 
 export { MONTHLY_ID, MONTHLY_Q, WEEKLY_ID, WEEKLY_Q_SESSION, WEEKLY_Q_WEEK }
+
+export function orcaScenario(readingsPath) {
+  const sources = [
+    { id: 'app-codex', label: 'Orca Codex', kind: 'orca-codex', readingsPath, account: 'default' },
+    { id: 'app-claude', label: 'Orca Claude', kind: 'orca-claude', readingsPath, account: 'example' },
+  ]
+  const classic = baseConfig().mappings
+  return { sources, mappings: { 'app-codex': classic['my-codex'], 'app-claude': classic['my-claude'] } }
+}

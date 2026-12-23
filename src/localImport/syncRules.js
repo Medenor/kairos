@@ -1,11 +1,15 @@
 // Pure rules of the automatic quota sync (feature 010). The agent that writes readings and the
 // dashboard that shows them use the same functions, so they cannot disagree on conflicts or staleness.
 // Nothing here reads the clock or the disk: `now` is always passed in.
-import { READING_SOURCES, readingSource, validReading } from '../history/readings.js'
+import { READING_SOURCES, isNewerReading, readingSource, validReading } from '../history/readings.js'
 import { MAX_AGE, WINDOWS, isPercentageQuota, toQuotaValue, utcInstant } from './model.js'
 
 export const SYNC_SOURCES = READING_SOURCES
-export const SOURCE_NAMES = Object.freeze({ codex: 'Codex', claude: 'Claude Code' })
+export const SOURCE_NAMES = Object.freeze({
+  codex: 'Codex', claude: 'Claude Code', 'orca-claude': 'Orca Claude', 'orca-codex': 'Orca Codex',
+})
+export const isOrcaSource = (kind) => kind === 'orca-claude' || kind === 'orca-codex'
+export const readingSourceLabel = (kind) => isOrcaSource(kind) ? 'Orca' : SOURCE_NAMES[kind]
 export const STATUS_KEY_PREFIX = 'quota-sync-status:'
 export const STATUS_SCHEMA_VERSION = 1
 export const MIN_HEARTBEAT_SECONDS = 900
@@ -106,26 +110,24 @@ export function sourceState(status, now) {
   }
 }
 
-/**
- * The source of the newest reading row of each quota, keyed `providerId:quotaId`. Only a newest row that
- * carries a known `source` is listed, so a manual reading newer than a synced one removes the badge.
- * On an exact tie the row without a source wins.
- */
-export function syncedSources(readings) {
+/** The source of the effective history row of each quota, keyed by provider and quota. */
+export function syncedSources(readings, provider, now = Infinity) {
   const newest = new Map()
   for (const reading of readings ?? []) {
-    if (!validReading(reading)) continue
-    const key = `${reading.providerId}:${reading.quotaId}`
-    const time = Date.parse(reading.readAt)
-    const known = readingSource(reading) !== null
-    const best = newest.get(key)
-    if (!best || time > best.time || (time === best.time && best.known && !known)) {
-      newest.set(key, { time, known, source: reading.source, readAt: reading.readAt, window: reading.window })
+    if (!validReading(reading) || Date.parse(reading.readAt) > Number(now)) continue
+    if (provider) {
+      const quota = provider.quotas.find(({ id }) => id === reading.quotaId)
+      if (reading.providerId !== provider.id || quota?.type !== reading.type ||
+          (quota.currency ?? null) !== (reading.currency ?? null)) continue
     }
+    const key = `${reading.providerId}:${reading.quotaId}`
+    if (isNewerReading(reading, newest.get(key))) newest.set(key, reading)
   }
   const result = new Map()
-  for (const [key, { known, source, readAt, window }] of newest) {
-    if (known) result.set(key, { source, readAt, ...(WINDOWS.includes(window) && { window }) })
+  for (const [key, reading] of newest) {
+    const source = readingSource(reading)
+    const { readAt, window } = reading
+    if (source) result.set(key, { source, readAt, ...(WINDOWS.includes(window) && { window }) })
   }
   return result
 }
