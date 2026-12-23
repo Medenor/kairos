@@ -18,7 +18,7 @@ import { USUAL_THRESHOLD_PTS, weeklyPaces } from '../history/pace'
 import { readingsForPace } from '../history/currentReadings'
 import { historyPeriods, parseResetAnchor } from '../history/periods'
 import { formatQuotaAge } from '../surplus/quotaAge'
-import { syncedSources } from '../localImport/syncRules'
+import { SOURCE_NAMES, isOldSync, syncedSources } from '../localImport/syncRules'
 import styles from './ServiceCard.module.css'
 
 const pad2 = (n) => String(n).padStart(2, '0')
@@ -54,12 +54,16 @@ function paceLabel(pace, quota, value, now) {
   return { verdict, basis, age: formatQuotaAge(latest.readAt, now) }
 }
 
-const SOURCE_NAMES = { codex: 'Codex', claude: 'Claude Code' }
-
 // The newest reading of this quota came from the automatic local sync. The age next to it is the usual one,
-// so a value that stops being refreshed reads as old by itself.
-function SyncedFrom({ sync }) {
-  return sync ? <span className={styles.syncSource}>From {SOURCE_NAMES[sync.source]}{' · '}</span> : null
+// and a value that stopped being refreshed for longer than its window allows is marked as old.
+function SyncedFrom({ sync, now }) {
+  if (!sync) return null
+  return (
+    <>
+      <span className={styles.syncSource}>From {SOURCE_NAMES[sync.source]}{' · '}</span>
+      {isOldSync(sync, now) && <><span className={styles.syncOld}>Old reading</span>{' · '}</>}
+    </>
+  )
 }
 
 // A synced reading is only credited while it is still the newest: a manual entry newer than it, even one whose
@@ -123,7 +127,7 @@ function GlanceRow({ quota, value, stamp, resetAt, now, pace, needsReset, sync }
       </span>
       <Gauge quota={quota} reading={reading} />
       {age && (
-        <span className={styles.glanceAge}><SyncedFrom sync={sync} />{pace && <Verdict pace={pace} />}{age}</span>
+        <span className={styles.glanceAge}><SyncedFrom sync={sync} now={now} />{pace && <Verdict pace={pace} />}{age}</span>
       )}
       {isReading(value) && <QuotaReset resetAt={resetAt} now={now} className={styles.glanceAge} />}
       {needsReset && <span className={styles.glanceAge}>Set a last reset date to show weekly pace.</span>}
@@ -188,7 +192,7 @@ function QuotaRow({ quota, value, onChange, stamp, resetAt, now, pace, sync }) {
           {reading.balanceState === 'ok' && `Above the low-balance level (${lowBalance}${quota.currency ? ` ${quota.currency}` : ''})`}
         </div>
       ) : <Gauge quota={quota} reading={{ ...reading, consumedPct: getConsumedPct(quota, value) }} />)}
-      {ageLabel && <div className={ageClass}><SyncedFrom sync={sync} />{pace && <Verdict pace={pace} />}{ageLabel}</div>}
+      {ageLabel && <div className={ageClass}><SyncedFrom sync={sync} now={now} />{pace && <Verdict pace={pace} />}{ageLabel}</div>}
       {!unread && <QuotaReset resetAt={resetAt} now={now} className={styles.resetMeta} />}
     </div>
   )

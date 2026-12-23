@@ -14,15 +14,7 @@ async function upsertState(client, world, logicalKey, value) {
     await client.update(existing, { value })
     return
   }
-  try {
-    await client.create('quota_state', logicalKey, { value })
-  } catch (error) {
-    if (classifyError(error) !== 'duplicate') throw error
-    // Another run created it first: update that record in place.
-    const record = await client.getByKey('quota_state', logicalKey)
-    if (!record) throw error
-    if (record.payload?.value !== value) await client.update(record, { value })
-  }
+  await client.create('quota_state', logicalKey, { value })
 }
 
 /** Reading row payload of a candidate, shaped like a manual entry's row plus `source`. */
@@ -39,12 +31,14 @@ export function readingRow(plan) {
     readAt: candidate.observedAt,
     resetAt: candidate.resetAt,
     source: candidate.source,
+    window: plan.window,
   }
 }
 
 /**
- * Write one planned window. A VERSION_CONFLICT is not handled here: it reaches the caller, which reloads,
- * decides again and retries. A reading row that already exists is a success, not an error.
+ * Write one planned window. A VERSION_CONFLICT, or a live-state record created by someone else first, is not
+ * handled here: it reaches the caller, which reloads, decides again and retries. A reading row that already
+ * exists is a success, not an error.
  */
 export async function writeWindow(client, world, plan) {
   const row = readingRow(plan)

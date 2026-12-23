@@ -75,8 +75,8 @@ test('lists providers and percentage quotas only, then writes a private mapping,
   assert.equal(config.apiBase, w.service.url)
   assert.equal(config.intervalSeconds, 300)
   assert.equal(config.workspaceId, undefined)
-  assert.deepEqual(config.mappings['my-codex'], { providerId: WEEKLY_ID, windows: { '5h': WEEKLY_Q_SESSION, '7d': WEEKLY_Q_WEEK } })
-  assert.deepEqual(config.mappings['my-claude'], { providerId: CLAUDE_ID, windows: { '5h': CLAUDE_Q_SESSION, '7d': CLAUDE_Q_WEEK } })
+  assert.deepEqual(config.mappings['my-codex'], { kind: 'codex', providerId: WEEKLY_ID, windows: { '5h': WEEKLY_Q_SESSION, '7d': WEEKLY_Q_WEEK } })
+  assert.deepEqual(config.mappings['my-claude'], { kind: 'claude', providerId: CLAUDE_ID, windows: { '5h': CLAUDE_Q_SESSION, '7d': CLAUDE_Q_WEEK } })
   assert.equal((await stat(w.sync)).mode & 0o777, 0o600)
   assert.ok(w.launchctl.some(([, verb]) => verb === 'bootstrap'))
   assert.match(await readFile(join(w.root, 'agents', `${JOB_LABEL}.plist`), 'utf8'), /<integer>300<\/integer>/)
@@ -181,4 +181,29 @@ test('on a system without launchd the recipes are printed and nothing is loaded'
   assert.match(shown, /\*\/5 \* \* \* \* /)
   assert.match(shown, /OnUnitActiveSec=300s/)
   await assert.rejects(() => stat(join(w.root, 'agents')))
+})
+
+test('a source that setup unmaps stops being reported', async (t) => {
+  const w = await world(t)
+  assert.equal(await w.call(FULL), 0, w.errors.join('\n'))
+  assert.equal(w.service.statusRecord('claude').payload.problem, null)
+  // Keep the first source, remove the second.
+  assert.equal(await w.call(['', '', '', '-', 'y']), 0, w.errors.join('\n'))
+  assert.equal(w.service.statusRecord('claude').payload.retired, true)
+  assert.equal(w.service.statusRecord('codex').payload.retired, undefined)
+  assert.doesNotMatch(await readFile(join(w.root, 'sync-status.json'), 'utf8'), /"claude"/)
+  // Mapping it again publishes a fresh status.
+  assert.equal(await w.call(['', '', '', '2', '2', '1', 'y']), 0, w.errors.join('\n'))
+  assert.equal(w.service.statusRecord('claude').payload.problem, null)
+})
+
+test('a login job that cannot be loaded fails with a message and no stack or path', async (t) => {
+  const w = await world(t)
+  const job = {
+    agentsDir: join(w.root, 'agents'), uid: 501, platform: 'darwin',
+    run: async (_command, [verb]) => ({ code: verb === 'bootstrap' ? 5 : 0, stdout: '', stderr: '' }),
+  }
+  assert.equal(await w.call(FULL, [], { job }), 1)
+  assert.match(w.errors.join('\n'), /^job_failed: /)
+  assert.equal(w.errors.join('\n').includes(w.root), false)
 })

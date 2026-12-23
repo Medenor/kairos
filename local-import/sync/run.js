@@ -27,7 +27,8 @@ async function syncWindow(client, world, loadFresh, request, { dryRun }) {
       await writeWindow(client, current, plan)
       return { plan, outcome: 'written', ...(plan.decision.repair && { reason: 'repaired' }) }
     } catch (error) {
-      if (classifyError(error) !== 'conflict') throw error
+      // A duplicate here is a live-state record another writer just created: decide again, never overwrite it.
+      if (!['conflict', 'duplicate'].includes(classifyError(error))) throw error
       current = await loadFresh()
     }
   }
@@ -40,15 +41,14 @@ function summarize(sourceId, kind, scope, results) {
     window: plan.window, quotaId: plan.quotaId, outcome, ...(reason && { reason }),
     ...(plan.candidate.observedAt && { observedAt: plan.candidate.observedAt }),
   }))
-  if (windows.length > 0 && windows.every(({ reason }) => reason === 'mapping_broken')) {
-    return { sourceId, kind, scope, outcome: 'problem', reason: 'mapping_broken', windows }
-  }
   const confirmed = windows.filter(({ outcome, reason }) => outcome === 'written' || outcome === 'would_write'
     || (outcome === 'skipped' && CONFIRMED_SKIPS.has(reason)))
-  if (confirmed.length > 0) {
-    const times = confirmed.map(({ observedAt }) => observedAt).filter(Boolean).sort()
-    return { sourceId, kind, scope, outcome: 'ok', lastObservedAt: times.at(-1) ?? null, windows }
+  const lastObservedAt = confirmed.map(({ observedAt }) => observedAt).filter(Boolean).sort().at(-1) ?? null
+  // One broken target is enough to report the mapping, even when the other window was written.
+  if (windows.some(({ reason }) => reason === 'mapping_broken')) {
+    return { sourceId, kind, scope, outcome: 'problem', reason: 'mapping_broken', ...(lastObservedAt && { lastObservedAt }), windows }
   }
+  if (confirmed.length > 0) return { sourceId, kind, scope, outcome: 'ok', lastObservedAt, windows }
   return { sourceId, kind, scope, outcome: 'skipped', reason: windows.find(({ reason }) => reason)?.reason ?? 'missing', windows }
 }
 
@@ -75,7 +75,7 @@ export async function runSync({ config, sources, reader, client, now = Date.now(
   for (const [sourceId, mapping] of Object.entries(config.mappings)) {
     const source = sources.find(({ id }) => id === sourceId)
     if (!source) {
-      results.push({ sourceId, kind: null, scope: 'complete', outcome: 'problem', reason: 'mapping_broken', windows: [] })
+      results.push({ sourceId, kind: mapping.kind ?? null, scope: 'complete', outcome: 'problem', reason: 'mapping_broken', windows: [] })
       continue
     }
     const base = { sourceId, kind: source.kind }

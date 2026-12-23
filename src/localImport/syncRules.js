@@ -2,9 +2,10 @@
 // dashboard that shows them use the same functions, so they cannot disagree on conflicts or staleness.
 // Nothing here reads the clock or the disk: `now` is always passed in.
 import { READING_SOURCES, readingSource, validReading } from '../history/readings.js'
-import { isPercentageQuota, toQuotaValue, utcInstant } from './model.js'
+import { MAX_AGE, WINDOWS, isPercentageQuota, toQuotaValue, utcInstant } from './model.js'
 
 export const SYNC_SOURCES = READING_SOURCES
+export const SOURCE_NAMES = Object.freeze({ codex: 'Codex', claude: 'Claude Code' })
 export const STATUS_KEY_PREFIX = 'quota-sync-status:'
 export const STATUS_SCHEMA_VERSION = 1
 export const MIN_HEARTBEAT_SECONDS = 900
@@ -119,12 +120,28 @@ export function syncedSources(readings) {
     const known = readingSource(reading) !== null
     const best = newest.get(key)
     if (!best || time > best.time || (time === best.time && best.known && !known)) {
-      newest.set(key, { time, known, source: reading.source, readAt: reading.readAt })
+      newest.set(key, { time, known, source: reading.source, readAt: reading.readAt, window: reading.window })
     }
   }
   const result = new Map()
-  for (const [key, { known, source, readAt }] of newest) if (known) result.set(key, { source, readAt })
+  for (const [key, { known, source, readAt, window }] of newest) {
+    if (known) result.set(key, { source, readAt, ...(WINDOWS.includes(window) && { window }) })
+  }
   return result
+}
+
+/**
+ * Whether a synced reading has passed the 009 freshness limit of its window. A row without a window uses
+ * the longer limit, so it is never called old too early.
+ */
+export function isOldSync(sync, now) {
+  return Number(now) - Date.parse(sync.readAt) > (MAX_AGE[sync.window] ?? MAX_AGE['7d'])
+}
+
+/** The names of the sources that are updating normally right now ("Codex and Claude Code"), or null. */
+export function automaticSourcesLabel(statuses, now) {
+  const healthy = SYNC_SOURCES.filter((kind) => sourceState(statuses?.[kind], now).state === 'ok')
+  return healthy.length ? healthy.map((kind) => SOURCE_NAMES[kind]).join(' and ') : null
 }
 
 /**

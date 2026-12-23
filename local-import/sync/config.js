@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isProviderId, isQuotaId } from '../../src/providers/ids.js'
 import { WINDOWS, validateBinding } from '../../src/localImport/model.js'
+import { SYNC_SOURCES } from '../../src/localImport/syncRules.js'
 import { SOURCE_ID } from '../config.js'
 import { writePrivateFile } from './privateFile.js'
 
@@ -55,7 +56,8 @@ export function validateSyncConfig(input) {
   for (const [sourceId, mapping] of Object.entries(input.mappings)) {
     if (!SOURCE_ID.test(sourceId)) throw invalid(`Source id "${sourceId}" is not allowed.`)
     if (!isObject(mapping) || !isProviderId(mapping.providerId) || !isObject(mapping.windows)
-      || Object.keys(mapping).some((key) => key !== 'providerId' && key !== 'windows')) {
+      || Object.keys(mapping).some((key) => !['kind', 'providerId', 'windows'].includes(key))
+      || (mapping.kind !== undefined && !SYNC_SOURCES.includes(mapping.kind))) {
       throw invalid(`The mapping for source "${sourceId}" needs a provider id and windows.`)
     }
     const windows = {}
@@ -69,7 +71,7 @@ export function validateSyncConfig(input) {
       windows[window] = quotaId
     }
     if (Object.keys(windows).length === 0) throw invalid(`Source "${sourceId}" maps no window.`)
-    mappings[sourceId] = { providerId: mapping.providerId, windows }
+    mappings[sourceId] = { ...(mapping.kind && { kind: mapping.kind }), providerId: mapping.providerId, windows }
   }
 
   return {

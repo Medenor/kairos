@@ -534,3 +534,11 @@
     padding-inline: 14px;
   }
 }
+
+.syncOld {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--color-amber-bg);
+  color: var(--color-amber-text);
+  font-weight: 600;
+}

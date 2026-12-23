@@ -182,3 +182,48 @@ test('stop and uninstall go through launchctl and keep the configuration unless 
   // The shared records stay: stopping the sync never deletes a reading.
   assert.equal(world.service.writes().filter(({ method }) => method === 'DELETE').length, 0)
 })
+
+const stubbornJob = (world) => ({
+  platform: 'darwin', uid: 501, agentsDir: join(world.root, 'agents'),
+  run: async (_command, [verb]) => ({ code: verb === 'bootout' ? 5 : 0, stdout: '', stderr: '' }),
+})
+
+test('stop and uninstall fail when the job stays loaded', async (t) => {
+  const world = await setup(t)
+  for (const command of ['stop', 'uninstall']) {
+    assert.equal(await world.call([command, '--config', world.presets], { job: stubbornJob(world) }), 1)
+    assert.match(world.errors.at(-1), /^job_failed: /)
+    assert.equal(world.errors.at(-1).includes(world.root), false)
+  }
+  assert.deepEqual(world.lines, [])
+})
+
+test('uninstall retires the published status so the dashboard stops reporting it', async (t) => {
+  const world = await setup(t)
+  await world.call(['run', '--config', world.presets])
+  const job = { platform: 'darwin', uid: 501, agentsDir: join(world.root, 'agents'), run: async () => ({ code: 0 }) }
+  world.service.setOffline(true)
+  assert.equal(await world.call(['uninstall', '--config', world.presets, '--purge-config'], { job }), 1)
+  assert.match(world.errors.at(-1), /^unreachable: /)
+  await stat(join(world.root, 'sync.json'))
+  world.service.setOffline(false)
+  assert.equal(await world.call(['uninstall', '--config', world.presets], { job }), 0)
+  for (const kind of ['codex', 'claude']) assert.equal(world.service.statusRecord(kind).payload.retired, true)
+})
+
+test('status says a source is not reporting when its status is older than three heartbeats', async (t) => {
+  const world = await setup(t)
+  await world.call(['run', '--config', world.presets])
+  world.lines.length = 0
+  assert.equal(await world.call(['status', '--config', world.presets], { now: () => NOW + 46 * 60 * 1000 }), 2)
+  assert.equal(world.lines.filter((line) => line === `  problem: not reporting since ${new Date(NOW).toISOString()}`).length, 2)
+})
+
+test('status reads the published record when there is no local copy', async (t) => {
+  const world = await setup(t)
+  await world.call(['run', '--config', world.presets])
+  await rm(join(world.root, 'sync-status.json'))
+  world.lines.length = 0
+  assert.equal(await world.call(['status', '--config', world.presets]), 0)
+  assert.equal(world.lines.filter((line) => line === `  last success: ${new Date(NOW).toISOString()}`).length, 2)
+})

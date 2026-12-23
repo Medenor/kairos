@@ -59,6 +59,11 @@ test('each cause has its own message', () => {
   assert.match(text('mapping_broken'), /Claude Code sync/)
 })
 
+test('a broken mapping names the affected window', () => {
+  const html = render({ codex: status('codex', { problem: { reason: 'mapping_broken', since: at(-MIN), windows: ['7d'] } }) })
+  assert.match(html, /Affected: 7-day window\./)
+})
+
 test('a problem on a source that never worked says so', () => {
   const html = render({ codex: status('codex', { lastSuccessAt: null, problem: { reason: 'missing', since: at(-MIN) } }) })
   assert.match(html, /has not worked yet/)

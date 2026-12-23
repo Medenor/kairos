@@ -8,6 +8,7 @@ import {
   syncedSources,
   toCandidate,
   validStatus,
+  automaticSourcesLabel,
 } from './syncRules.js'
 
 const NOW = Date.parse('2026-12-23T12:00:00.000Z')
@@ -183,4 +184,18 @@ test('an invalid, mismatched or deleted status record removes the entry', () => 
   const empty = {}
   assert.equal(applyStatusRecords(empty, [record('codex', { nonsense: true })]), empty)
   assert.equal(applyStatusRecords(empty, undefined), empty)
+})
+
+test('the automatic update line names only the healthy sources', () => {
+  const now = Date.parse('2026-12-23T12:00:00.000Z')
+  const status = (kind, extra = {}) => ({
+    schemaVersion: 1, kind, checkedAt: new Date(now).toISOString(), lastSuccessAt: null, lastObservedAt: null,
+    heartbeatSeconds: 900, scope: 'complete', problem: null, ...extra,
+  })
+  const broken = status('claude', { problem: { reason: 'missing', since: new Date(now).toISOString() } })
+  assert.equal(automaticSourcesLabel({ codex: status('codex'), claude: status('claude') }, now), 'Codex and Claude Code')
+  assert.equal(automaticSourcesLabel({ codex: status('codex'), claude: broken }, now), 'Codex')
+  assert.equal(automaticSourcesLabel({ codex: status('codex') }, now + 46 * 60 * 1000), null)
+  assert.equal(automaticSourcesLabel({ claude: { schemaVersion: 1, kind: 'claude', retired: true } }, now), null)
+  assert.equal(automaticSourcesLabel({}, now), null)
 })

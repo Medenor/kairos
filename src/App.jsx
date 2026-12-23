@@ -17,6 +17,7 @@ import IdeaCapture from './components/IdeaCapture'
 import IdeaQueue from './components/IdeaQueue'
 import SurplusNotice from './components/SurplusNotice'
 import QuotaSyncNotice from './components/QuotaSyncNotice'
+import { automaticSourcesLabel } from './localImport/syncRules'
 import SurplusSettings from './components/SurplusSettings'
 import RunReview from './components/RunReview'
 import CycleSummary from './components/CycleSummary'
@@ -180,7 +181,7 @@ function Dashboard({ catalogue, quota, history, localImport, localWrites }) {
                 readings={workspaceReadings}
                 now={now}
                 localImport={localImport}
-                syncActive={Object.keys(syncStatuses ?? {}).length > 0}
+                autoSources={automaticSourcesLabel(syncStatuses, now)}
                 onUpdateQuota={updateQuota}
                 onConfirmQuotas={confirmQuotas}
                 onAdd={handleAddProvider}

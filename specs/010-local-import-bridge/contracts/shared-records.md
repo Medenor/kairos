@@ -24,11 +24,12 @@ Writes use `expected_version` for updates. On `VERSION_CONFLICT` the agent re-re
   "providerId": "p_…", "quotaId": "q_…", "label": "…", "type": "consumed_pct",
   "currency": null, "value": 42.5,
   "readAt": "2026-12-23T12:42:37.366Z", "resetAt": "2026-12-23T13:48:37.000Z",
-  "source": "codex"
+  "source": "codex",
+  "window": "7d"
 }
 ```
 
-- Valid per `validReading`; `source` is `codex` or `claude` and is ignored by readers that do not know it.
+- Valid per `validReading`; `source` is `codex` or `claude` and `window` is `5h` or `7d`. Both are ignored by readers that do not know them; the dashboard uses `window` to pick the freshness limit after which a synced value is marked old (12 h when absent).
 - A create that returns `DUPLICATE_LOGICAL_KEY` means the observation is already stored. It is not an error and must not refresh any age.
 - Rows are created once and never edited by the sync. A user can correct one in the dashboard as today.
 
@@ -38,6 +39,7 @@ Writes use `expected_version` for updates. On `VERSION_CONFLICT` the agent re-re
 
 - Created on the first run, then updated with `expected_version`.
 - Updated when its meaning changes (`kind`, `scope`, `heartbeatSeconds` or `problem`) or when `checkedAt` is older than the heartbeat. The time fields (`checkedAt`, `lastSuccessAt`, `lastObservedAt`) only move with those writes, so an active source adds at most one revision per heartbeat. A copy is also kept in `sync-status.json` beside `sync.json` (mode 0600) and is the base for the next run.
+- A kind that is no longer mapped (removed or skipped in `setup`, or `uninstall`) is retired: the payload becomes `{ "schemaVersion": 1, "kind": "…", "retired": true }`. It is not a valid status, so readers drop it, and the next mapping of that kind overwrites it.
 - An HTTP 403 `LAN_ONLY` answer is reported as `backend_rejected` (the machine is outside the allowed subnets), and a network error or timeout as `backend_unreachable`.
 - When the service is unreachable the status cannot be published. It is kept locally for `status`, and the dashboard reaches the `silent` state after three heartbeat periods.
 - Not a catalogue record: `applyServerRecords` and the catalogue and surplus folds ignore its key. A reader that finds an invalid status record ignores it and shows nothing.

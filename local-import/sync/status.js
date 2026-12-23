@@ -21,8 +21,12 @@ export function buildStatus({ kind, entries, previous, now, intervalSeconds }) {
   const moment = new Date(now).toISOString()
   const before = validStatus(previous) && previous.kind === kind ? previous : null
   const failed = entries.find(({ outcome }) => outcome === 'problem')
-  const confirmed = entries.filter(({ outcome }) => outcome === 'ok')
+  // A source with one broken target still succeeded for the window it could write or confirm.
+  const confirmed = entries.filter(({ outcome, lastObservedAt }) => outcome === 'ok' || lastObservedAt)
   const observed = [before?.lastObservedAt, ...confirmed.map(({ lastObservedAt }) => lastObservedAt)].filter(Boolean).sort().at(-1) ?? null
+  // Names the windows whose mapping is broken, so the dashboard can say which one to map again.
+  const broken = [...new Set(entries.flatMap(({ windows }) => windows ?? [])
+    .filter(({ reason }) => reason === 'mapping_broken').map(({ window }) => window))].sort()
   return {
     schemaVersion: STATUS_SCHEMA_VERSION,
     kind,
@@ -32,7 +36,11 @@ export function buildStatus({ kind, entries, previous, now, intervalSeconds }) {
     heartbeatSeconds: heartbeatSeconds(intervalSeconds),
     scope: entries.some(({ scope }) => scope === 'limited') ? 'limited' : 'complete',
     problem: failed
-      ? { reason: failed.reason, since: before?.problem?.reason === failed.reason ? before.problem.since : moment }
+      ? {
+          reason: failed.reason,
+          since: before?.problem?.reason === failed.reason ? before.problem.since : moment,
+          ...(failed.reason === 'mapping_broken' && broken.length > 0 && { windows: broken }),
+        }
       : null,
   }
 }
@@ -103,4 +111,28 @@ export async function recordStatuses({ client, result, localFile, now, intervalS
   }
   await saveLocalStatuses(localFile, { ...local, ...statuses })
   return { statuses, published, failed }
+}
+
+/**
+ * Retire the status of kinds that are no longer synced, so the dashboard stops reporting them: the published
+ * record is replaced by a marker that is not a valid status, and the local copy is dropped. Throws an
+ * ApiClientError when the service cannot be read or written; the local copy is then left as it is.
+ */
+export async function retireStatuses({ client, kinds, localFile }) {
+  if (kinds.length === 0) return
+  for (const kind of kinds) {
+    const record = await client.getByKey('routing_config', statusKey(kind))
+    if (record && !record.payload?.retired) {
+      await client.update(record, { schemaVersion: STATUS_SCHEMA_VERSION, kind, retired: true })
+    }
+  }
+  const local = await loadLocalStatuses(localFile)
+  await saveLocalStatuses(localFile, Object.fromEntries(Object.entries(local).filter(([kind]) => !kinds.includes(kind))))
+}
+
+/** The kinds a sync config maps: the stored kind of each mapping, or the one of its preset source. */
+export function mappedKinds(config, sources) {
+  const kinds = Object.entries(config?.mappings ?? {})
+    .map(([sourceId, mapping]) => mapping.kind ?? sources.find(({ id }) => id === sourceId)?.kind)
+  return SYNC_SOURCES.filter((kind) => kinds.includes(kind))
 }

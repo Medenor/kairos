@@ -33,9 +33,9 @@ const NOW = new Date('2026-12-23T12:00:00.000Z')
 const MIN = 60 * 1000
 const at = (offsetMs) => new Date(NOW.getTime() + offsetMs).toISOString()
 const [svc] = toRuntimeServices(sampleCatalogue()).filter(({ id }) => id === WEEKLY_ID)
-const row = (quotaId, readAt, source, value = 40) => ({
+const row = (quotaId, readAt, source, window, value = 40) => ({
   id: `quota-reading:r-${quotaId}-${Date.parse(readAt)}`, providerId: WEEKLY_ID, quotaId,
-  label: 'Quota', type: 'consumed_pct', currency: null, value, readAt, resetAt: at(3600000), ...(source && { source }),
+  label: 'Quota', type: 'consumed_pct', currency: null, value, readAt, resetAt: at(3600000), ...(source && { source }), ...(window && { window }),
 })
 const live = (stamp, quotaId = WEEKLY_Q_WEEK) => ({
   [quotaId]: 40, [quotaTimeKey(quotaId)]: stamp, [quotaResetKey(quotaId)]: at(3600000),
@@ -80,4 +80,17 @@ test('without any sync the card renders as before', () => {
   const html = render(live(at(-4 * MIN)), [])
   assert.doesNotMatch(html, /From (Codex|Claude Code)/)
   assert.equal(render(live(at(-4 * MIN)), undefined), html)
+})
+
+test('a synced value is marked old once it passes the limit of its window', () => {
+  const mark = />Old reading/
+  const shown = (minutes, window, source = 'codex') => render(live(at(-minutes * MIN)), [row(WEEKLY_Q_WEEK, at(-minutes * MIN), source, window)])
+  assert.doesNotMatch(shown(5 * 60, '5h'), mark)
+  assert.match(shown(5 * 60 + 1, '5h'), mark)
+  assert.doesNotMatch(shown(12 * 60, '7d'), mark)
+  assert.match(shown(12 * 60 + 1, '7d'), mark)
+  // A manual reading is never marked, and a synced row without a window uses the longer limit.
+  assert.doesNotMatch(shown(13 * 60, undefined, null), mark)
+  assert.doesNotMatch(shown(6 * 60, undefined), mark)
+  assert.match(shown(13 * 60, undefined), mark)
 })

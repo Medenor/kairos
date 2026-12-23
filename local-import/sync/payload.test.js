@@ -14,7 +14,7 @@ import { CLAUDE_ID, WEEKLY_ID, baseConfig, claudeProvider, codexProvider } from 
 import { startFakeService } from './fakeService.js'
 
 const STATE_FIELDS = ['value']
-const READING_FIELDS = ['id', 'providerId', 'quotaId', 'label', 'type', 'currency', 'value', 'readAt', 'resetAt', 'source']
+const READING_FIELDS = ['id', 'providerId', 'quotaId', 'label', 'type', 'currency', 'value', 'readAt', 'resetAt', 'source', 'window']
 const KEY_PATTERNS = {
   quota_state: new RegExp(`^p_[a-z2-7]{12}:(q_[a-z2-7]{8}|__ts_q_[a-z2-7]{8}|__reset_q_[a-z2-7]{8})$`),
   snapshot: /^quota-reading:sync-[0-9a-f]{16}$/,

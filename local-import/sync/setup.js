@@ -11,7 +11,9 @@ import {
   bindingsStatus, loadSyncConfig, syncConfigPath, writeSyncConfig,
 } from './config.js'
 import { health, resolveWorkspace, createSyncClient } from './apiClient.js'
-import { performRun } from './execute.js'
+import { clientFor, performRun } from './execute.js'
+import { loadLocalStatuses, localStatusPath, mappedKinds, retireStatuses } from './status.js'
+import { ApiClientError } from '../../runner/api-client.js'
 import { loadWorld } from './plan.js'
 import { cronRecipe, installJob, systemdRecipe } from './schedule.js'
 
@@ -170,7 +172,7 @@ export async function setupCommand(values, deps) {
     for (const source of sources) {
       const mapping = await chooseMapping(io, source, providers, previous?.mappings[source.id], blocked)
       if (!mapping) continue
-      mappings[source.id] = mapping
+      mappings[source.id] = { kind: source.kind, ...mapping }
       for (const quotaId of Object.values(mapping.windows)) blocked.add(`${mapping.providerId}:${quotaId}`)
     }
     if (Object.keys(mappings).length === 0) throw new Stop('nothing_mapped', 'No source was mapped. Nothing was changed.')
@@ -189,13 +191,28 @@ export async function setupCommand(values, deps) {
     out('Sync configuration saved (private to this machine).')
 
     const job = { nodePath: process.execPath, scriptPath: CLI_PATH, presetsPath: presets, logPath: join(dirname(presets), 'quota-sync.log'), intervalSeconds }
-    const installed = await installJob({ ...job, ...deps.job })
+    let installed
+    try {
+      installed = await installJob({ ...job, ...deps.job })
+    } catch {
+      throw new Stop('job_failed', 'The login job could not be installed. The mapping is saved: check launchctl and run setup again.')
+    }
     if (installed.installed) {
       out(`Login job installed: it runs at login and every ${minutes(intervalSeconds)}.`)
     } else {
       out('This system has no launchd. Use one of these instead:')
       out(cronRecipe(job).trimEnd())
       out(systemdRecipe(job).trimEnd())
+    }
+    const localFile = localStatusPath(presets)
+    const kept = mappedKinds(config, sources)
+    const known = [...mappedKinds(previous, sources), ...Object.keys(await loadLocalStatuses(localFile))]
+    const dropped = [...new Set(known)].filter((kind) => !kept.includes(kind))
+    try {
+      await retireStatuses({ client: await clientFor(config, fetchImpl), kinds: dropped, localFile })
+    } catch (error) {
+      if (!(error instanceof ApiClientError)) throw error
+      out(`The dashboard may still report ${dropped.join(' and ')}: its status could not be removed. Run setup again.`)
     }
     return await performRun({ presets, sources, config, deps })
   } catch (error) {

@@ -82,12 +82,21 @@ export async function installJob(options) {
   return { installed: true, file }
 }
 
+// `bootout` also fails for a job that was not loaded, so only a job that is still there is a failure.
+async function unload(run, uid) {
+  const result = await run('launchctl', ['bootout', `gui/${uid}/${JOB_LABEL}`])
+  if (result.code !== 0 && (await run('launchctl', ['print', `gui/${uid}/${JOB_LABEL}`])).code === 0) {
+    throw new Error('launchctl could not unload the login job.')
+  }
+}
+
 /** Unload the job and keep it from loading at the next login. Configuration and records are untouched. */
 export async function stopJob(options) {
   const { uid, platform, run } = { ...defaults(), ...options }
   if (platform !== 'darwin') return { stopped: false }
-  await run('launchctl', ['disable', `gui/${uid}/${JOB_LABEL}`])
-  await run('launchctl', ['bootout', `gui/${uid}/${JOB_LABEL}`])
+  const disabled = await run('launchctl', ['disable', `gui/${uid}/${JOB_LABEL}`])
+  await unload(run, uid)
+  if (disabled.code !== 0) throw new Error('launchctl could not disable the login job.')
   return { stopped: true }
 }
 
@@ -95,7 +104,7 @@ export async function stopJob(options) {
 export async function removeJob(options) {
   const { agentsDir, uid, platform, run } = { ...defaults(), ...options }
   if (platform !== 'darwin') return { removed: false }
-  await run('launchctl', ['bootout', `gui/${uid}/${JOB_LABEL}`])
+  await unload(run, uid)
   await rm(plistFile(agentsDir), { force: true })
   return { removed: true }
 }

@@ -23,7 +23,7 @@ All commands take `--config <presets.json>` (absolute path).
 4. Prints the disclosure: *"Kairos will send quota percentages, observation and reset times and sync status from this machine to `<apiBase>` every 5 minutes. It will not send file paths, source names or session data."* Requires `y` to continue.
 5. Writes `sync.json`, installs and loads the login job, runs one refresh and prints the result per source.
 
-Exit 0 on success, 1 on any failure with a specific message. Re-running `setup` edits the mapping and keeps the job.
+Exit 0 on success, 1 on any failure with a specific message. Re-running `setup` edits the mapping and keeps the job, and retires the status of a kind that is no longer mapped. A login job that cannot be installed exits 1 with `job_failed`.
 
 ### `run`
 
@@ -31,15 +31,15 @@ One refresh and exit. For each mapped source: read, decide, write, publish statu
 
 ### `status`
 
-Prints per source: kind, mapped provider and quotas, last success, last observation, current problem, and whether the login job is loaded. Reads the status record and local state. Exit 0, or 2 when any source has a problem.
+Prints per source: kind, mapped provider and quotas, last success, last observation, current problem, and whether the login job is loaded. Reads the published status record and the local copy and uses whichever reported last. A status older than three heartbeats is shown as `not reporting since`, and a mapped source missing from the presets file is a problem. Exit 0, or 2 when any source has a problem.
 
 ### `stop`
 
-Unloads the login job without deleting configuration or records.
+Unloads the login job without deleting configuration or records. Exit 1 with `job_failed` when the job cannot be disabled or stays loaded.
 
 ### `uninstall`
 
-Unloads and removes the job. Keeps `sync.json` and shared records (a flag `--purge-config` removes `sync.json`).
+Unloads and removes the job, then retires the published status records (needs `--config`; without it the dashboard keeps reporting the sync). Keeps `sync.json` and readings (a flag `--purge-config` removes `sync.json`). Exit 1 with `job_failed` when the job stays loaded, or `unreachable` when the status cannot be retired; `sync.json` is then kept so the command can be run again.
 
 ## Output rules
 

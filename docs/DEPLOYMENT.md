@@ -166,9 +166,9 @@ On a system without launchd, `setup` prints a cron line and a systemd timer inst
 | `npm run quota-sync -- status --config <presets.json>` | Per source: mapped provider and quotas, last success, last observation, current problem and whether the login job is loaded. Exit code 2 when a source has a problem. |
 | `npm run quota-sync -- run --config <presets.json> [--dry-run]` | One refresh now. `--dry-run` decides and prints without writing. |
 | `npm run quota-sync -- stop` | Unloads the job and keeps it from loading at login. Configuration and readings stay. |
-| `npm run quota-sync -- uninstall --config <presets.json> [--purge-config]` | Removes the job. `--purge-config` also removes `sync.json` and the local status copy. |
+| `npm run quota-sync -- uninstall --config <presets.json> [--purge-config]` | Removes the job and clears the sync status from the dashboard (run it while the service is reachable). Readings stay. `--purge-config` also removes `sync.json` and the local status copy. |
 
-A synced value shows "From Codex" or "From Claude Code" next to its age. A reading you type by hand that is newer than the last observation is never overwritten. If the sync stops or a CLI changes its output, the Quotas page shows a notice that names the source and the cause, with the last time it worked.
+A synced value shows "From Codex" or "From Claude Code" next to its age, and "Old reading" once it is older than 5 hours (5-hour window) or 12 hours (7-day window). A reading you type by hand that is newer than the last observation is never overwritten. If the sync stops or a CLI changes its output, the Quotas page shows a notice that names the source and the cause, with the last time it worked.
 
 ### When the dashboard shows a notice
 

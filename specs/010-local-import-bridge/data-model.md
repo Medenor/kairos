@@ -8,7 +8,7 @@
 | `apiBase` | `http(s)` URL including the API prefix, for example the shared service on the LAN. |
 | `intervalSeconds` | Optional integer from 60 to 3600, default 300. Drives the login job and the status heartbeat. |
 | `workspaceId` | Optional. When absent the default workspace is resolved at run time. |
-| `mappings` | Object keyed by a source `id` from the 009 presets file. Each value holds `providerId` (`p_…`) and `windows`: `5h` and `7d` to a quota id (`q_…`). At least one window. A quota is mapped at most once. |
+| `mappings` | Object keyed by a source `id` from the 009 presets file. Each value holds `kind` (`codex` or `claude`, written by `setup`, so a source removed from the presets file can still be reported), `providerId` (`p_…`) and `windows`: `5h` and `7d` to a quota id (`q_…`). At least one window. A quota is mapped at most once. |
 
 Validation reuses `validateBinding` from `src/localImport/model.js` against the live catalogue: the provider must be active, each quota must exist and be a percentage quota.
 
@@ -38,7 +38,7 @@ Inputs: candidate and the effective current reading of that quota (the dashboard
 See [contracts/shared-records.md](contracts/shared-records.md).
 
 - **Live state** (`quota_state`): value, stamp and reset of the quota, as a manual entry writes them.
-- **Reading row** (`snapshot`, key `quota-reading:…`): the same fields as a manual reading plus optional `source`.
+- **Reading row** (`snapshot`, key `quota-reading:…`): the same fields as a manual reading plus optional `source` and `window`.
 - **Source status** (`routing_config`, key `quota-sync-status:{kind}`).
 
 ## Source status
@@ -52,7 +52,7 @@ See [contracts/shared-records.md](contracts/shared-records.md).
 | `lastObservedAt` | Observation time of the newest reading used. |
 | `heartbeatSeconds` | Period the agent promises to report within: the larger of 900 and the refresh interval. |
 | `scope` | `complete` or `limited` (scan bounds, as in 009). |
-| `problem` | `null`, or `{ reason, since }` where `reason` is one of `missing`, `unreadable`, `incompatible`, `no_snapshot`, `scan_limited`, `backend_unreachable`, `backend_rejected`, `mapping_broken`. |
+| `problem` | `null`, or `{ reason, since, windows? }` (`windows` lists the broken ones of a `mapping_broken` problem, `5h` or `7d`) where `reason` is one of `missing`, `unreadable`, `incompatible`, `no_snapshot`, `scan_limited`, `backend_unreachable`, `backend_rejected`, `mapping_broken`. |
 
 ### States (dashboard)
 

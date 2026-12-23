@@ -42,7 +42,7 @@ test('a synced reading looks, to the dashboard, like the same reading typed by h
     [43, observedAt, resetAt],
   )
 
-  // The same reading entered by hand: the same live values and the same row, apart from id and source.
+  // The same reading entered by hand: the same live values and the same row, apart from id, source and window.
   const manualState = applyQuotaUpdate({}, WEEKLY_ID, WEEKLY_Q_WEEK, 43, new Date(observedAt))
   assert.equal(manualState[WEEKLY_ID][WEEKLY_Q_WEEK], 43)
   assert.equal(manualState[WEEKLY_ID][quotaTimeKey(WEEKLY_Q_WEEK)], observedAt)
@@ -51,8 +51,8 @@ test('a synced reading looks, to the dashboard, like the same reading typed by h
     { providerId: WEEKLY_ID, key: quotaTimeKey(WEEKLY_Q_WEEK), value: observedAt },
     { providerId: WEEKLY_ID, key: quotaResetKey(WEEKLY_Q_WEEK), value: resetAt },
   ])
-  const { id: _id, source, ...syncedRow } = history[0]
-  assert.equal(source, 'codex')
+  const { id: _id, source, window, ...syncedRow } = history[0]
+  assert.deepEqual([source, window], ['codex', '7d'])
   assert.deepEqual(syncedRow, manualRow)
 
   // The pace series is fed the same way: no extra point is invented for the live value.

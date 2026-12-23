@@ -363,3 +363,69 @@ test('a provider removed from the dashboard is a broken mapping', async (t) => {
     assert.equal(world.service.readingRows().length, 0)
   }, { providers: [claudeProvider()] })
 })
+
+test('a format change is incompatible while older readable sessions are still on disk', async (t) => {
+  const { sources } = await drift(t)
+  await writeRollout(sources[0].codexHome, 'a', `${rollout()}\n`)
+  await withWorld(async (world) => {
+    await realRun(world, sources)
+    const kept = world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK)
+    const renamed = rollout({ timestamp: at(5 * MIN), primary: { window_mins: 300, used_percent: 40 }, secondary: null })
+    await writeRollout(sources[0].codexHome, 'b', `${renamed}\n`)
+    const { result } = await realRun(world, sources, NOW + 10 * MIN)
+    const codex = result.sources.find(({ sourceId }) => sourceId === 'my-codex')
+    assert.deepEqual([codex.outcome, codex.reason], ['problem', 'incompatible'])
+    assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), kept)
+    assert.equal(world.service.statusRecord('codex').payload.problem.reason, 'incompatible')
+  })
+})
+
+test('one broken quota of two is published as a broken mapping while the other window is still written', async (t) => {
+  const { sources } = await drift(t)
+  await writeRollout(sources[0].codexHome, 'a', `${rollout()}\n`)
+  const retyped = codexProvider({
+    quotas: codexProvider().quotas.map((quota) => (quota.id === WEEKLY_Q_WEEK ? { ...quota, type: 'currency', currency: '€', lowBalance: 5 } : quota)),
+  })
+  await withWorld(async (world) => {
+    const { result } = await realRun(world, sources)
+    const codex = result.sources.find(({ sourceId }) => sourceId === 'my-codex')
+    assert.deepEqual([codex.outcome, codex.reason], ['problem', 'mapping_broken'])
+    assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_SESSION), 21.5)
+    const status = world.service.statusRecord('codex').payload
+    assert.equal(status.problem.reason, 'mapping_broken')
+    assert.deepEqual(status.problem.windows, ['7d'])
+    assert.equal(status.lastSuccessAt, at(0), 'the healthy window still counts as a success')
+  }, { providers: [retyped, claudeProvider()] })
+})
+
+test('a mapped source missing from the presets file is published under its kind', async (t) => {
+  const { sources } = await drift(t)
+  await withWorld(async (world) => {
+    const mapping = { kind: 'claude', providerId: CLAUDE_ID, windows: { '7d': CLAUDE_Q_WEEK } }
+    const config = baseConfig(world.service.url, { gone: mapping })
+    const result = await runSync({ config, sources, reader: createReader(sources), client: world.client, now: NOW })
+    assert.deepEqual([result.sources[0].kind, result.sources[0].reason], ['claude', 'mapping_broken'])
+  })
+})
+
+test('a first reading saved by another writer between the read and the create is not overwritten', () => withWorld(async (world) => {
+  const [provider] = world.providers
+  const weekKey = `${WEEKLY_ID}:${WEEKLY_Q_WEEK}`
+  let raced = false
+  const racing = {
+    ...world.client,
+    async create(recordType, logicalKey, payload) {
+      if (!raced && logicalKey === weekKey) {
+        raced = true
+        world.service.seedManual(provider, WEEKLY_Q_WEEK, 99, at(-MIN), at(HOUR))
+      }
+      return world.client.create(recordType, logicalKey, payload)
+    },
+  }
+  const result = await run(world, { codex: windows(21.5, 43) }, { client: racing })
+  assert.equal(raced, true)
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 99)
+  assert.equal(world.service.quotaStamp(WEEKLY_ID, WEEKLY_Q_WEEK), at(-MIN))
+  const week = summary(result, 'my-codex').windows.find(({ window }) => window === '7d')
+  assert.deepEqual([week.outcome, week.reason], ['skipped', 'newer_saved'])
+}))

@@ -12,13 +12,16 @@ function describeWindow({ window, outcome, reason }) {
 
 /** One line per source: ok, skipped:<reason> or problem:<reason>. Never a path, token or raw record. */
 export function formatSource(entry) {
-  const detail = entry.outcome === 'ok' && entry.windows.length ? ` (${entry.windows.map(describeWindow).join(', ')})` : ''
+  const detail = entry.windows.length && entry.outcome !== 'skipped' ? ` (${entry.windows.map(describeWindow).join(', ')})` : ''
   const status = entry.reason ? `${entry.outcome}:${entry.reason}` : entry.outcome
   return `${entry.sourceId}: ${status}${detail}`
 }
 
 // A client that fails every call the same way: the run then reports the service problem for each source.
-const failingClient = (error) => ({ list: async () => { throw error } })
+const failingClient = (error) => {
+  const fail = async () => { throw error }
+  return { list: fail, getByKey: fail }
+}
 
 export async function clientFor(config, fetchImpl) {
   let workspaceId = config.workspaceId

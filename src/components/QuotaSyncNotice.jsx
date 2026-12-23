@@ -3,10 +3,9 @@
 // source statuses the shared-state hook folds from `quota-sync-status:*` records. It renders nothing while
 // every source is healthy, when no sync is installed, and for a status it cannot read.
 import { dateTimeFormatter } from '../dateFormat'
-import { SYNC_SOURCES, sourceState } from '../localImport/syncRules'
+import { WINDOWS } from '../localImport/model'
+import { SOURCE_NAMES, SYNC_SOURCES, sourceState } from '../localImport/syncRules'
 import styles from './QuotaSyncNotice.module.css'
-
-const SOURCE_NAMES = { codex: 'Codex', claude: 'Claude Code' }
 
 const CAUSES = {
   missing: 'the source was not found (no Codex sessions folder or no Claude Code capture file yet).',
@@ -16,7 +15,14 @@ const CAUSES = {
   scan_limited: 'the scan limit was reached before a reading was found.',
   backend_unreachable: 'this computer could not reach the shared service.',
   backend_rejected: 'the shared service refused this computer (it is outside the allowed network).',
-  mapping_broken: 'a mapped quota was deleted or changed type. Run setup again to map it.',
+  mapping_broken: 'a mapped quota was deleted or changed type, or its source left the presets file. Run setup again to map it.',
+}
+
+const WINDOW_NAMES = { '5h': '5-hour', '7d': '7-day' }
+
+function affected(windows) {
+  const names = WINDOWS.filter((window) => Array.isArray(windows) && windows.includes(window)).map((window) => WINDOW_NAMES[window])
+  return names.length ? ` Affected: ${names.join(' and ')} window${names.length > 1 ? 's' : ''}.` : ''
 }
 
 function describe(state, format) {
@@ -24,7 +30,7 @@ function describe(state, format) {
     return `not reporting since ${format(state.checkedAt)}. The values shown may be out of date.`
   }
   const worked = state.lastSuccessAt ? `It last worked ${format(state.lastSuccessAt)}.` : 'It has not worked yet.'
-  return `has a problem: ${CAUSES[state.problem.reason]} ${worked}`
+  return `has a problem: ${CAUSES[state.problem.reason]}${affected(state.problem.windows)} ${worked}`
 }
 
 export default function QuotaSyncNotice({ statuses, now = new Date() }) {

@@ -7,8 +7,10 @@ import { loadConfig } from '../config.js'
 import { createReader } from '../read.js'
 import { ConfigError, loadSyncConfig, syncConfigPath } from './config.js'
 import { clientFor, performRun } from './execute.js'
-import { loadLocalStatuses, localStatusPath } from './status.js'
-import { loadWorld } from './plan.js'
+import { loadLocalStatuses, localStatusPath, mappedKinds, retireStatuses } from './status.js'
+import { loadWorld, recordKey } from './plan.js'
+import { ApiClientError } from '../../runner/api-client.js'
+import { sourceState, statusKey, validStatus } from '../../src/localImport/syncRules.js'
 import { setupCommand } from './setup.js'
 import { isJobLoaded, removeJob, stopJob } from './schedule.js'
 import { rm } from 'node:fs/promises'
@@ -43,14 +45,20 @@ async function runCommand(values, deps) {
   return performRun({ ...loaded, deps, dryRun: values['dry-run'] })
 }
 
-// What the dashboard can read for the mapped provider and quotas, or null when the service cannot be read.
-async function catalogueNames(config, client, now) {
+// What the dashboard holds: providers and records, or null when the service cannot be read.
+async function dashboardWorld(client, now) {
   try {
-    const world = await loadWorld(client, now)
-    return world.providers
+    return await loadWorld(client, now)
   } catch {
     return null
   }
+}
+
+// The status that reported last: the published record, or the local copy, which also covers an outage.
+function latestStatus(kind, local, world) {
+  const published = world?.index.get(recordKey('routing_config', statusKey(kind)))?.payload
+  if (!validStatus(published) || published.kind !== kind) return local ?? null
+  return local && Date.parse(local.checkedAt) >= Date.parse(published.checkedAt) ? local : published
 }
 
 function describeMapping(mapping, providers) {
@@ -71,40 +79,88 @@ async function statusCommand(values, deps) {
   const { presets, sources, config } = loaded
   const statuses = await loadLocalStatuses(localStatusPath(presets))
   const client = await clientFor(config, fetchImpl)
-  const providers = await catalogueNames(config, client, now())
+  const world = await dashboardWorld(client, now())
+  const providers = world?.providers ?? null
   const job = await deps.jobState()
   let problems = 0
   for (const [sourceId, mapping] of Object.entries(config.mappings)) {
     const source = sources.find(({ id }) => id === sourceId)
-    const status = source ? statuses[source.kind] : null
+    const status = source ? latestStatus(source.kind, statuses[source.kind], world) : null
+    const silent = sourceState(status, now()).state === 'silent'
     out(`${sourceId} (${source?.kind ?? 'not in the presets file'})`)
     out(`  maps to: ${describeMapping(mapping, providers)}`)
     out(`  last success: ${status?.lastSuccessAt ?? 'never'}`)
     out(`  last observation: ${status?.lastObservedAt ?? 'none'}`)
-    if (!status) out('  problem: no run yet')
+    if (!source) out('  problem: source not in the presets file')
+    else if (!status) out('  problem: no run yet')
+    else if (silent) out(`  problem: not reporting since ${status.checkedAt}`)
     else if (status.problem) out(`  problem: ${status.problem.reason} since ${status.problem.since}`)
     else out('  problem: none')
-    if (!source || status?.problem) problems += 1
+    if (!source || silent || status?.problem) problems += 1
   }
   out(`login job: ${job}`)
   return problems > 0 ? 2 : 0
 }
 
+const jobFailure = (deps, action) => {
+  deps.err(`job_failed: The login job could not be ${action}. Check it with launchctl and try again.`)
+  return 1
+}
+
 async function stopCommand(deps) {
-  const result = await stopJob(deps.job)
+  let result
+  try {
+    result = await stopJob(deps.job)
+  } catch {
+    return jobFailure(deps, 'stopped')
+  }
   deps.out(result.stopped ? 'Login job stopped. Configuration and shared records are kept.' : 'There is no login job on this system.')
   return 0
 }
 
+// Tell the dashboard the sync is gone. False when it could not be told: the configuration is then kept so
+// that uninstall can be run again.
+async function retireSync(presets, deps) {
+  let config
+  try {
+    config = await loadSyncConfig(syncConfigPath(presets))
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error
+    deps.out('There is no usable sync configuration, so the dashboard status was left as it is.')
+    return true
+  }
+  const localFile = localStatusPath(presets)
+  const sources = await loadConfig(presets).catch(() => [])
+  const kinds = [...new Set([...mappedKinds(config, sources), ...Object.keys(await loadLocalStatuses(localFile))])]
+  try {
+    await retireStatuses({ client: await clientFor(config, deps.fetchImpl), kinds, localFile })
+    return true
+  } catch (error) {
+    if (!(error instanceof ApiClientError)) throw error
+    deps.err('unreachable: The dashboard still shows the sync because the shared service did not accept the change. Run uninstall again once it answers.')
+    return false
+  }
+}
+
 async function uninstallCommand(values, deps) {
-  const result = await removeJob(deps.job)
+  let result
+  try {
+    result = await removeJob(deps.job)
+  } catch {
+    return jobFailure(deps, 'removed')
+  }
   deps.out(result.removed ? 'Login job removed. Configuration and shared records are kept.' : 'There is no login job on this system.')
-  if (values['purge-config']) {
-    if (!values.config) {
+  if (!values.config) {
+    if (values['purge-config']) {
       deps.err('--purge-config needs --config <presets.json> to find the files to remove.')
       return 1
     }
-    const presets = resolve(deps.cwd, values.config)
+    deps.out('The dashboard keeps reporting the sync until you run uninstall with --config <presets.json>.')
+    return 0
+  }
+  const presets = resolve(deps.cwd, values.config)
+  if (!(await retireSync(presets, deps))) return 1
+  if (values['purge-config']) {
     await rm(syncConfigPath(presets), { force: true })
     await rm(localStatusPath(presets), { force: true })
     deps.out('Sync configuration and local status removed.')

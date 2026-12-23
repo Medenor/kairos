@@ -1,7 +1,7 @@
 export const WINDOWS = Object.freeze(['5h', '7d'])
 
 const HOUR_MS = 60 * 60 * 1000
-const MAX_AGE = { '5h': 5 * HOUR_MS, '7d': 12 * HOUR_MS }
+export const MAX_AGE = Object.freeze({ '5h': 5 * HOUR_MS, '7d': 12 * HOUR_MS })
 const DIAGNOSTIC_STATUSES = new Set(['missing', 'invalid', 'stale', 'expired', 'unknown_reset'])
 
 export function utcInstant(value) {
