@@ -180,6 +180,7 @@ function Dashboard({ catalogue, quota, history, localImport, localWrites }) {
                 readings={workspaceReadings}
                 now={now}
                 localImport={localImport}
+                syncActive={Object.keys(syncStatuses ?? {}).length > 0}
                 onUpdateQuota={updateQuota}
                 onConfirmQuotas={confirmQuotas}
                 onAdd={handleAddProvider}
