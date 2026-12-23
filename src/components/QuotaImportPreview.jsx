@@ -47,12 +47,13 @@ export function ImportResult({ result }) {
 const exactDateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'long' })
 
 function ObservationTimes({ observation, now }) {
-  const { observedAt, resetAt } = observation ?? {}
+  const { observedAt, resetAt, status } = observation ?? {}
   return (
     <>
       {observedAt && <p>
         Observed <time dateTime={observedAt}>{exactDateTime.format(new Date(observedAt))}</time>
-        {Number(now) >= Date.parse(observedAt) && <> · {Math.floor((Number(now) - Date.parse(observedAt)) / 60000)} min ago</>}
+        {(status === 'usable' || Number(now) >= Date.parse(observedAt)) &&
+          <> · {Math.max(0, Math.floor((Number(now) - Date.parse(observedAt)) / 60000))} min ago</>}
       </p>}
       {resetAt && <p>Resets <time dateTime={resetAt} title={resetAt}>{exactDateTime.format(new Date(resetAt))}</time></p>}
     </>
@@ -68,7 +69,7 @@ export default function QuotaImportPreview({ flow, now }) {
     <section className={styles.review} aria-label="Review imported quotas">
       <h3>Review imported quotas</h3>
       {draft.reason && <p role="status">{sourceMessages[draft.reason] ?? sourceMessages.unavailable} Manual entry is available below.</p>}
-      {draft.scope === 'limited' && <p role="status">Scan limit reached. The results may be incomplete.</p>}
+      {draft.scope === 'limited' && <p role="status">The source scan was incomplete. A scan limit or an unreadable file may have affected the results.</p>}
       {!draft.reason && WINDOWS.map((window) => {
         const field = draft.fields.find((item) => item.window === window)
         const status = field?.status ?? 'missing'
