@@ -91,7 +91,7 @@
 
 ## Dependencies and Order
 
-- Phase 1 then Phase 2. T003, T004, T005 run together. T007 needs T003, T008 needs T005, T009 needs T004, T010 is independent.
+- Phase 1 then Phase 2. T003 to T006 run together. T006 must pass before T015 (the write path). T007 needs T003, T008 needs T005, T009 needs T004, T010 is independent.
 - User Story 1 needs Phase 2. T011, T012, T013 run together before T014 to T018. T017 needs T007 and T010 and is independent of T014 to T016.
 - User Story 2 needs T016 (the `run` command) for T020, T022 and T024. T019 and T021 can start after Phase 2. T023 needs T007.
 - User Story 3 needs T016 and T022 for the first refresh in T028. T025 and T026 can start after Phase 2.
@@ -99,7 +99,7 @@
 
 ## Parallel Examples
 
-- Phase 2 tests: T003, T004 and T005 together.
+- Phase 2 tests: T003 to T006 together.
 - Story 1 tests: T011, T012 and T013 together, then T014 and T017 together.
 - Story 2: T019, T020 and T021 together, then T022 and T023 together.
 - Story 3: T025 and T026 together.
