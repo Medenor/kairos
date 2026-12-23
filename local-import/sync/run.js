@@ -1,7 +1,8 @@
 // One refresh of the sync (feature 010): read each mapped source with the 009 reader, decide per window
 // with the shared rules, write what is allowed and report one result per source.
 import { classifyError } from './apiClient.js'
-import { loadWorld, mappedWindows, planWindow } from './plan.js'
+import { SYNC_SOURCES, statusKey } from '../../src/localImport/syncRules.js'
+import { loadWorld, mappedWindows, planWindow, recordKey } from './plan.js'
 import { writeWindow } from './write.js'
 
 export const MAX_ATTEMPTS = 3
@@ -55,7 +56,8 @@ function summarize(sourceId, kind, scope, results) {
  * runSync({ config, sources, reader, client, now, dryRun })
  *   config   validated sync config; sources the 009 presets; reader a 009 reader; client a sync API client.
  * Returns { dryRun, sources: [{ sourceId, kind, scope, outcome: 'ok' | 'skipped' | 'problem', reason?, windows,
- * lastObservedAt? }] }. A source problem is a result, never a thrown error.
+ * lastObservedAt? }], statusRecords }. `statusRecords` holds the stored status record of each kind (or null),
+ * and is null itself when the service could not be read. A source problem is a result, never a thrown error.
  */
 export async function runSync({ config, sources, reader, client, now = Date.now(), dryRun = false }) {
   const clock = typeof now === 'function' ? now : () => now
@@ -106,5 +108,8 @@ export async function runSync({ config, sources, reader, client, now = Date.now(
       ? { ...base, scope: envelope.scope, outcome: 'problem', reason: failure, windows: [] }
       : summarize(sourceId, source.kind, envelope.scope, done))
   }
-  return { dryRun, sources: results }
+  const statusRecords = world
+    ? Object.fromEntries(SYNC_SOURCES.map((kind) => [kind, world.index.get(recordKey('routing_config', statusKey(kind))) ?? null]))
+    : null
+  return { dryRun, sources: results, statusRecords }
 }

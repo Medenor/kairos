@@ -1,0 +1,48 @@
+// QuotaSyncNotice (feature 010): says when the automatic local quota sync has a problem or has gone quiet,
+// so a broken source or a changed CLI format is never mistaken for a quiet one. Pure rendering of the
+// source statuses the shared-state hook folds from `quota-sync-status:*` records. It renders nothing while
+// every source is healthy, when no sync is installed, and for a status it cannot read.
+import { dateTimeFormatter } from '../dateFormat'
+import { SYNC_SOURCES, sourceState } from '../localImport/syncRules'
+import styles from './QuotaSyncNotice.module.css'
+
+const SOURCE_NAMES = { codex: 'Codex', claude: 'Claude Code' }
+
+const CAUSES = {
+  missing: 'the source was not found (no Codex sessions folder or no Claude Code capture file yet).',
+  unreadable: 'the source could not be read.',
+  incompatible: 'the source format is not recognized. The CLI may have changed its output: update Kairos or report the issue. Manual entry still works.',
+  no_snapshot: 'no quota reading has been recorded yet. Use the CLI once.',
+  scan_limited: 'the scan limit was reached before a reading was found.',
+  backend_unreachable: 'this computer could not reach the shared service.',
+  backend_rejected: 'the shared service refused this computer (it is outside the allowed network).',
+  mapping_broken: 'a mapped quota was deleted or changed type. Run setup again to map it.',
+}
+
+function describe(state, format) {
+  if (state.state === 'silent') {
+    return `not reporting since ${format(state.checkedAt)}. The values shown may be out of date.`
+  }
+  const worked = state.lastSuccessAt ? `It last worked ${format(state.lastSuccessAt)}.` : 'It has not worked yet.'
+  return `has a problem: ${CAUSES[state.problem.reason]} ${worked}`
+}
+
+export default function QuotaSyncNotice({ statuses, now = new Date() }) {
+  const format = (instant) => dateTimeFormatter().format(new Date(instant))
+  const items = SYNC_SOURCES
+    .map((kind) => sourceState(statuses?.[kind], now))
+    .filter(({ state }) => state === 'problem' || state === 'silent')
+  if (items.length === 0) return null
+  return (
+    <section className={styles.notice} aria-label="Automatic quota sync" role="status">
+      <h2 className={styles.title}>Automatic quota sync needs attention</h2>
+      <ul className={styles.list}>
+        {items.map((item) => (
+          <li key={item.kind}>
+            <strong>{SOURCE_NAMES[item.kind]} sync</strong>{' '}{describe(item, format)}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

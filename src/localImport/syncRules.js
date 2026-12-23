@@ -126,3 +126,24 @@ export function syncedSources(readings) {
   for (const [key, { known, source, readAt }] of newest) if (known) result.set(key, { source, readAt })
   return result
 }
+
+/**
+ * Fold pulled records into the valid source statuses, `{ codex?: payload, claude?: payload }`. Any other record
+ * is ignored. A deleted or invalid status record removes the entry, so a reader never shows a broken one.
+ * Returns the same object when nothing changed.
+ */
+export function applyStatusRecords(base, items) {
+  let next = base
+  for (const item of items ?? []) {
+    if (item?.record_type !== 'routing_config' || typeof item.logical_key !== 'string' || !item.logical_key.startsWith(STATUS_KEY_PREFIX)) continue
+    const kind = item.logical_key.slice(STATUS_KEY_PREFIX.length)
+    if (!isSyncSource(kind)) continue
+    const usable = !item.deleted_at && validStatus(item.payload) && item.payload.kind === kind
+    if (usable && next[kind] === item.payload) continue
+    if (!usable && !(kind in next)) continue
+    next = { ...next }
+    if (usable) next[kind] = item.payload
+    else delete next[kind]
+  }
+  return next
+}

@@ -1,5 +1,5 @@
 // `quota-sync`: automatic local quota sync to the shared-state service (feature 010).
-// Commands: run (this file), then status, setup, stop and uninstall as they are added.
+// Commands: run, status, and (added with the setup work) setup, stop and uninstall.
 import { parseArgs } from 'node:util'
 import { dirname, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -9,8 +9,10 @@ import { ConfigError, loadSyncConfig, syncConfigPath } from './config.js'
 import { classifyError, createSyncClient, resolveWorkspace } from './apiClient.js'
 import { acquireLock } from './lock.js'
 import { runSync } from './run.js'
+import { loadLocalStatuses, localStatusPath, recordStatuses } from './status.js'
+import { loadWorld } from './plan.js'
 
-const USAGE = 'Usage: quota-sync run --config <presets.json> [--dry-run]'
+const USAGE = 'Usage: quota-sync <run|status> --config <presets.json> [--dry-run]'
 
 const OPTIONS = {
   config: { type: 'string' },
@@ -65,8 +67,10 @@ async function runCommand(values, deps) {
   }
   try {
     const client = await clientFor(config, fetchImpl)
-    const result = await runSync({ config, sources, reader: readerFor(sources), client, now, dryRun: values['dry-run'] })
+    const started = now()
+    const result = await runSync({ config, sources, reader: readerFor(sources), client, now: started, dryRun: values['dry-run'] })
     if (result.dryRun) out('dry run: nothing was written')
+    else await recordStatuses({ client, result, localFile: localStatusPath(presets), now: started, intervalSeconds: config.intervalSeconds })
     for (const entry of result.sources) out(formatSource(entry))
     return 0
   } catch (error) {
@@ -78,6 +82,64 @@ async function runCommand(values, deps) {
   }
 }
 
+// What the dashboard can read for the mapped provider and quotas, or null when the service cannot be read.
+async function catalogueNames(config, client, now) {
+  try {
+    const world = await loadWorld(client, now)
+    return world.providers
+  } catch {
+    return null
+  }
+}
+
+function describeMapping(mapping, providers) {
+  const provider = providers?.find(({ id }) => id === mapping.providerId)
+  if (!providers) return `${mapping.providerId} (service not reachable)`
+  if (!provider) return `${mapping.providerId} (no longer in the dashboard)`
+  const labels = Object.entries(mapping.windows).map(([window, quotaId]) => {
+    const quota = provider.quotas.find(({ id }) => id === quotaId)
+    return `${window}: ${quota ? quota.label : `${quotaId} (missing)`}`
+  })
+  return `${provider.name} (${labels.join(', ')})`
+}
+
+async function statusCommand(values, deps) {
+  const { out, err, now, fetchImpl } = deps
+  if (!values.config) {
+    err('Select the quota source configuration with --config <presets.json>.')
+    return 1
+  }
+  const presets = resolve(deps.cwd, values.config)
+  let sources
+  let config
+  try {
+    sources = await loadConfig(presets)
+    config = await loadSyncConfig(syncConfigPath(presets))
+  } catch (error) {
+    err(error instanceof ConfigError ? `${error.code}: ${error.message}` : `config_invalid: ${error.message}`)
+    return 1
+  }
+  const statuses = await loadLocalStatuses(localStatusPath(presets))
+  const client = await clientFor(config, fetchImpl)
+  const providers = await catalogueNames(config, client, now())
+  const job = await deps.jobState()
+  let problems = 0
+  for (const [sourceId, mapping] of Object.entries(config.mappings)) {
+    const source = sources.find(({ id }) => id === sourceId)
+    const status = source ? statuses[source.kind] : null
+    out(`${sourceId} (${source?.kind ?? 'not in the presets file'})`)
+    out(`  maps to: ${describeMapping(mapping, providers)}`)
+    out(`  last success: ${status?.lastSuccessAt ?? 'never'}`)
+    out(`  last observation: ${status?.lastObservedAt ?? 'none'}`)
+    if (!status) out('  problem: no run yet')
+    else if (status.problem) out(`  problem: ${status.problem.reason} since ${status.problem.since}`)
+    else out('  problem: none')
+    if (!source || status?.problem) problems += 1
+  }
+  out(`login job: ${job}`)
+  return problems > 0 ? 2 : 0
+}
+
 export async function main(argv, overrides = {}) {
   const deps = {
     out: console.log,
@@ -86,6 +148,7 @@ export async function main(argv, overrides = {}) {
     now: Date.now,
     fetchImpl: undefined,
     readerFor: (sources) => createReader(sources),
+    jobState: async () => 'unknown',
     ...overrides,
   }
   let parsed
@@ -97,6 +160,7 @@ export async function main(argv, overrides = {}) {
   }
   const [command] = parsed.positionals
   if (command === 'run') return runCommand(parsed.values, deps)
+  if (command === 'status') return statusCommand(parsed.values, deps)
   deps.err(command ? `Unknown command: ${command}\n${USAGE}` : USAGE)
   return 1
 }

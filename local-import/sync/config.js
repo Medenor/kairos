@@ -1,10 +1,11 @@
 // `sync.json`: the machine-local mapping of local CLI sources to shared providers and quotas (feature 010).
 // It names local sources, so it stays on this machine (mode 0600) and is never written to shared state.
-import { chmod, mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { isProviderId, isQuotaId } from '../../src/providers/ids.js'
 import { WINDOWS, validateBinding } from '../../src/localImport/model.js'
 import { SOURCE_ID } from '../config.js'
+import { writePrivateFile } from './privateFile.js'
 
 export const SYNC_SCHEMA_VERSION = 1
 export const DEFAULT_INTERVAL_SECONDS = 300
@@ -96,17 +97,9 @@ export async function loadSyncConfig(file) {
   return validateSyncConfig(parsed)
 }
 
-// Written to a private file next to the target, then renamed over it, so a crash never leaves half a file.
 export async function writeSyncConfig(file, config) {
   const checked = validateSyncConfig(config)
-  const directory = dirname(file)
-  const existed = await stat(directory).then(() => true, () => false)
-  await mkdir(directory, { recursive: true, mode: 0o700 })
-  if (!existed) await chmod(directory, 0o700)
-  const temporary = `${file}.${process.pid}.tmp`
-  await writeFile(temporary, `${JSON.stringify(checked, null, 2)}\n`, { mode: 0o600 })
-  await chmod(temporary, 0o600)
-  await rename(temporary, file)
+  await writePrivateFile(file, `${JSON.stringify(checked, null, 2)}\n`)
   return checked
 }
 

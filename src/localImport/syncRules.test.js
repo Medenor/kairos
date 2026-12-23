@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   PROBLEM_REASONS,
+  applyStatusRecords,
   decideWrite,
   sourceState,
   syncedSources,
@@ -154,4 +155,32 @@ test('the newest reading row with a source decides the badge for a quota', () =>
   assert.equal(manualNewer.has('p_a:q_week'), false)
   // On an exact tie the unattributed row wins.
   assert.equal(syncedSources([row('1', at(-MIN), 'codex'), row('2', at(-MIN), null)]).size, 0)
+})
+
+const record = (kind, payload, extra = {}) => ({ record_type: 'routing_config', logical_key: `quota-sync-status:${kind}`, version: 1, payload, ...extra })
+
+test('status records are folded by kind and anything else is ignored', () => {
+  const codex = base()
+  const claude = base({ kind: 'claude' })
+  const folded = applyStatusRecords({}, [
+    record('codex', codex),
+    record('claude', claude),
+    { record_type: 'quota_state', logical_key: 'quota-sync-status:codex', payload: base({ checkedAt: at(-2 * MIN) }) },
+    { record_type: 'routing_config', logical_key: 'provider:p_aaaaaaaaaaaa', payload: {} },
+    record('other', base({ kind: 'other' })),
+  ])
+  assert.deepEqual(folded, { codex, claude })
+  // The same records again change nothing and keep the object.
+  assert.equal(applyStatusRecords(folded, [record('codex', codex)]), folded)
+})
+
+test('an invalid, mismatched or deleted status record removes the entry', () => {
+  const codex = base()
+  const start = applyStatusRecords({}, [record('codex', codex)])
+  assert.deepEqual(applyStatusRecords(start, [record('codex', { nonsense: true })]), {})
+  assert.deepEqual(applyStatusRecords(start, [record('codex', base({ kind: 'claude' }))]), {})
+  assert.deepEqual(applyStatusRecords(start, [record('codex', codex, { deleted_at: at(0) })]), {})
+  const empty = {}
+  assert.equal(applyStatusRecords(empty, [record('codex', { nonsense: true })]), empty)
+  assert.equal(applyStatusRecords(empty, undefined), empty)
 })

@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createReader } from '../read.js'
+import { captureClaude } from '../capture-claude.js'
+import { claudeInput, makeFixture, rollout, writeRollout } from '../adapters/fixtures.js'
 import { runSync } from './run.js'
+import { recordStatuses } from './status.js'
 import {
   CLAUDE_ID, CLAUDE_Q_SESSION, CLAUDE_Q_WEEK, HOUR, MIN, NOW, SOURCES, WEEKLY_ID, WEEKLY_Q_SESSION, WEEKLY_Q_WEEK,
   at, baseConfig, claudeProvider, codexProvider, fakeReader, observation, startWorld,
@@ -258,3 +264,102 @@ test('the effective reading the decision uses is the dashboard overlay of live s
   const merged = currentReadings(state, world.providers, history, NOW)
   assert.equal(merged[WEEKLY_ID][WEEKLY_Q_WEEK], 43)
 }))
+
+// Failure and drift cases (Story 2), on the real 009 readers over synthetic CLI data.
+const drift = async (t) => {
+  const root = await makeFixture(t)
+  const claudeDir = join(root, 'claude')
+  await mkdir(claudeDir, { mode: 0o700 })
+  const sources = [
+    { id: 'my-codex', label: 'Codex', kind: 'codex', codexHome: join(root, 'codex') },
+    { id: 'my-claude', label: 'Claude', kind: 'claude', capturePath: join(claudeDir, 'quota.json') },
+  ]
+  return { root, sources }
+}
+const realRun = async (world, sources, now = NOW) => {
+  const result = await runSync({
+    config: world.config, sources, reader: createReader(sources, { now: () => now }), client: world.client, now,
+  })
+  const recorded = await recordStatuses({
+    client: world.client, result, localFile: join(sources[0].codexHome, '..', 'sync-status.json'), now, intervalSeconds: 300,
+  })
+  return { result, recorded }
+}
+
+test('records of an unknown shape are reported as incompatible and the last good values stay', async (t) => {
+  const { root, sources } = await drift(t)
+  await writeRollout(sources[0].codexHome, 'a', `${rollout()}\n`)
+  await captureClaude(sources[1], claudeInput(12, 34), NOW - 1000)
+  await withWorld(async (world) => {
+    const first = await realRun(world, sources)
+    assert.deepEqual(first.result.sources.map(({ outcome }) => outcome), ['ok', 'ok'])
+    const written = world.service.writes().length
+    const kept = world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK)
+
+    // The CLI renames the duration key: the record is no longer understood, and nothing is read as empty.
+    await rm(sources[0].codexHome, { recursive: true, force: true })
+    const renamed = rollout({ primary: { window_mins: 300, used_percent: 40, resets_at: (NOW + 3600000) / 1000 }, secondary: null })
+    await writeRollout(sources[0].codexHome, 'b', `${renamed}\n`)
+    const later = NOW + 10 * MIN
+    const second = await realRun(world, sources, later)
+    const codex = second.result.sources.find(({ sourceId }) => sourceId === 'my-codex')
+    assert.deepEqual([codex.outcome, codex.reason], ['problem', 'incompatible'])
+    assert.equal(world.service.writes().length - written, 1, 'only the status changed')
+    assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), kept)
+    const status = world.service.statusRecord('codex').payload
+    assert.equal(status.problem.reason, 'incompatible')
+    assert.equal(status.lastSuccessAt, at(0), 'the time the source last worked')
+    assert.equal(world.service.statusRecord('claude').payload.problem, null)
+  })
+  assert.ok(root)
+})
+
+test('a Claude capture whose rate limits were not recognized is incompatible', async (t) => {
+  const { sources } = await drift(t)
+  await captureClaude(sources[1], claudeInput(12, 34), NOW - 3000)
+  await captureClaude(sources[1], { rate_limits: { five_hour: { percent: 10 }, seven_day: { percent: 20 } } }, NOW - 2000)
+  await withWorld(async (world) => {
+    const { result, recorded } = await realRun(world, sources)
+    const claude = result.sources.find(({ sourceId }) => sourceId === 'my-claude')
+    assert.deepEqual([claude.outcome, claude.reason], ['problem', 'incompatible'])
+    assert.equal(recorded.statuses.claude.problem.reason, 'incompatible')
+    assert.equal(world.service.quotaValue(CLAUDE_ID, CLAUDE_Q_WEEK), undefined)
+  })
+})
+
+test('a missing capture file is reported as missing, not as an empty source', async (t) => {
+  const { sources } = await drift(t)
+  await withWorld(async (world) => {
+    const { result } = await realRun(world, sources)
+    const claude = result.sources.find(({ sourceId }) => sourceId === 'my-claude')
+    assert.deepEqual([claude.outcome, claude.reason], ['problem', 'missing'])
+    assert.equal(world.service.writes().length > 0, true, 'the status is still published')
+    assert.equal(world.service.readingRows().length, 0)
+  })
+})
+
+test('a deleted or retyped mapped quota is a broken mapping: nothing is written and the status says so', async (t) => {
+  const { sources } = await drift(t)
+  await writeRollout(sources[0].codexHome, 'a', `${rollout()}\n`)
+  const shrunk = codexProvider({
+    quotas: [{ id: 'q_other222', label: 'Other', type: 'consumed_pct', currency: null, lowBalance: null, gates: null, subnote: null }],
+  })
+  await withWorld(async (world) => {
+    const { result, recorded } = await realRun(world, sources)
+    const codex = result.sources.find(({ sourceId }) => sourceId === 'my-codex')
+    assert.deepEqual([codex.outcome, codex.reason], ['problem', 'mapping_broken'])
+    assert.equal(recorded.statuses.codex.problem.reason, 'mapping_broken')
+    assert.equal(world.service.readingRows().length, 0)
+    assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), undefined)
+  }, { providers: [shrunk, claudeProvider()] })
+})
+
+test('a provider removed from the dashboard is a broken mapping', async (t) => {
+  const { sources } = await drift(t)
+  await writeRollout(sources[0].codexHome, 'a', `${rollout()}\n`)
+  await withWorld(async (world) => {
+    const { result } = await realRun(world, sources)
+    assert.deepEqual(result.sources.map(({ reason }) => reason).slice(0, 1), ['mapping_broken'])
+    assert.equal(world.service.readingRows().length, 0)
+  }, { providers: [claudeProvider()] })
+})

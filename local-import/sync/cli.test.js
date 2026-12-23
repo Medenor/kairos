@@ -111,3 +111,54 @@ test('a second run while one is in progress is skipped, never overlapped', async
   assert.equal(await world.call(['run', '--config', world.presets]), 0)
   assert.equal(world.service.writes().length > 0, true)
 })
+
+test('status shows each source, its mapping, last success and problem, and exits 0 when healthy', async (t) => {
+  const world = await setup(t)
+  await world.call(['run', '--config', world.presets])
+  world.lines.length = 0
+  assert.equal(await world.call(['status', '--config', world.presets], { jobState: async () => 'loaded' }), 0)
+  assert.deepEqual(world.lines, [
+    'my-codex (codex)',
+    '  maps to: Alpha Weekly (5h: 5h slot, 7d: Weekly quota)',
+    `  last success: ${new Date(NOW).toISOString()}`,
+    `  last observation: ${new Date(NOW - 1000).toISOString()}`,
+    '  problem: none',
+    'my-claude (claude)',
+    '  maps to: Gamma Claude (5h: Claude 5h, 7d: Claude weekly)',
+    `  last success: ${new Date(NOW).toISOString()}`,
+    `  last observation: ${new Date(NOW - 1000).toISOString()}`,
+    '  problem: none',
+    'login job: loaded',
+  ])
+})
+
+test('status exits 2 and names the problem when a source is broken', async (t) => {
+  const world = await setup(t)
+  await world.call(['run', '--config', world.presets])
+  await rm(join(world.root, 'claude', 'quota.json'))
+  await world.call(['run', '--config', world.presets])
+  world.lines.length = 0
+  assert.equal(await world.call(['status', '--config', world.presets]), 2)
+  assert.ok(world.lines.includes(`  problem: missing since ${new Date(NOW).toISOString()}`), world.lines.join('\n'))
+  assert.ok(world.lines.includes('  problem: none'))
+  assert.ok(world.lines.includes('login job: unknown'))
+  // Nothing in the output names a path or a token.
+  assert.equal(world.lines.join('\n').includes(world.root), false)
+})
+
+test('status before any run says so, and still works with the service down', async (t) => {
+  const world = await setup(t)
+  world.service.setOffline(true)
+  assert.equal(await world.call(['status', '--config', world.presets]), 0)
+  assert.ok(world.lines.includes('  problem: no run yet'))
+  assert.ok(world.lines.includes('  last success: never'))
+  assert.match(world.lines[1], /service not reachable/)
+})
+
+test('status reports an invalid configuration like run does', async (t) => {
+  const world = await setup(t)
+  assert.equal(await world.call(['status']), 1)
+  await rm(join(world.root, 'sync.json'))
+  assert.equal(await world.call(['status', '--config', world.presets]), 1)
+  assert.match(world.errors.at(-1), /config_missing/)
+})
