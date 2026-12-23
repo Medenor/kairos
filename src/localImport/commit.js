@@ -115,9 +115,9 @@ export function applyReadingCorrection(workspace, id, value, readAt) {
   const live = workspace.state[providerId]
   const resetKey = quotaResetKey(quotaId)
   let state = workspace.state
-  if (resetAt && live?.[quotaId] === reading.value && instant(live[resetKey]) === instant(resetAt) &&
+  if (live?.[quotaId] === reading.value && instant(live[resetKey]) === instant(resetAt) &&
       instant(live[quotaTimeKey(quotaId)]) === instant(reading.readAt)) {
-    const next = { ...live }
+    const next = { ...live, [quotaId]: replacement.value, [quotaTimeKey(quotaId)]: replacement.readAt }
     delete next[resetKey]
     state = { ...state, [providerId]: next }
   }

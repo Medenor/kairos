@@ -34,7 +34,9 @@ export function ImportResult({ result }) {
   if (!result) return null
   return (
     <div role="status">
-      <p>{result.accepted.length} {result.accepted.length === 1 ? 'reading' : 'readings'} saved.</p>
+      <p>{result.accepted.length
+        ? `Saved: ${result.accepted.map(({ window }) => WINDOW_LABELS[window]).join(', ')}.`
+        : 'No readings saved.'}</p>
       {result.skipped.length > 0 && <ul>
         {result.skipped.map(({ window, status }) => (
           <li key={window}>{WINDOW_LABELS[window]}. {resultMessages[status] ?? 'Review the source and mapping, then import again.'}</li>

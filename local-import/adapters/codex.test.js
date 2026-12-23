@@ -95,16 +95,37 @@ test('marks file and byte ceilings as limited and respects deterministic scan or
   const root = await makeFixture(t)
   const first = await writeRollout(root, '00-recent', line(rollout()))
   await utimes(first, new Date(NOW + 1000), new Date(NOW + 1000))
-  await Promise.all(Array.from({ length: 64 }, (_, index) => writeRollout(root, 'other-' + index, '')))
-  const fileCapped = await read(root)
+  await Promise.all(Array.from({ length: 64 }, async (_, index) => {
+    const path = await writeRollout(root, 'other-' + index, '')
+    await utimes(path, new Date(NOW), new Date(NOW))
+  }))
+  const fileCapped = await read(root, { monotonic: () => 0 })
   assert.equal(fileCapped.scope, 'limited')
   assert.equal(fileCapped.windows['5h'].usedPct, 21.5)
 
   await writeFile(first, line(rollout()) + 'X'.repeat(16 * 1024 * 1024) + '\n' + line(rollout({ timestamp: at(), primary: quota(300, 98) })))
   await utimes(first, new Date(NOW + 1000), new Date(NOW + 1000))
-  const byteCapped = await read(root)
+  const byteCapped = await read(root, { monotonic: () => 0 })
   assert.equal(byteCapped.scope, 'limited')
-  assert.equal(byteCapped.windows['5h'].usedPct, 21.5)
+  assert.equal(byteCapped.windows['5h'].usedPct, 98)
+})
+
+test('reads the end of a rollout that exceeds the remaining byte budget', async (t) => {
+  const root = await makeFixture(t)
+  const filler = ('x'.repeat(1023) + '\n').repeat(16 * 1024)
+  const newest = line(rollout({ timestamp: at(), primary: quota(300, 90) }))
+  const file = await writeRollout(root, 'long', line(rollout({ timestamp: at(-3600000), primary: quota(300, 10) })) + filler + newest)
+  await utimes(file, new Date(NOW), new Date(NOW))
+  const smaller = await writeRollout(root, 'earlier', line(rollout({ timestamp: at(1), primary: quota(300, 5) })) + filler.slice(0, 1024 * 1024))
+  await utimes(smaller, new Date(NOW + 1000), new Date(NOW + 1000))
+
+  // The file read first leaves less than the long file's size in the budget.
+  const result = await readCodex({ codexHome: root }, { now: NOW + 2, monotonic: () => 0 })
+  assert.equal(result.scope, 'limited')
+  assert.equal(result.windows['5h'].usedPct, 5)
+  await writeFile(smaller, filler.slice(0, 1024 * 1024))
+  await utimes(smaller, new Date(NOW + 1000), new Date(NOW + 1000))
+  assert.equal((await read(root, { monotonic: () => 0 })).windows['5h'].usedPct, 90)
 })
 
 test('marks entry and time ceilings as limited, and honors cancellation', async (t) => {

@@ -105,3 +105,11 @@ test('status-line entry point requires a Claude source and rejects malformed or 
   await captureMain([...options, source.id], stdin(JSON.stringify(claudeInput(0, 97))), NOW)
   assert.equal((await read(source)).windows['7d'].usedPct, 97)
 })
+
+test('keeps diagnostics for a window without a reset alongside a usable capture', async (t) => {
+  const source = preset(await makeFixture(t))
+  const input = claudeInput()
+  delete input.rate_limits.seven_day.resets_at
+  await captureClaude(source, input, NOW - 2000)
+  assert.equal((await read(source)).windows['7d'].status, 'unknown_reset')
+})

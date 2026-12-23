@@ -17,18 +17,20 @@ const SQLITE_BUSY = 5
 
 function statusLineWindows(input, observedAt, now) {
   const windows = {}
+  let useful = false
   for (const [id, key] of Object.entries(WINDOWS)) {
     const raw = input?.rate_limits?.[key]
-    if (!raw) continue
+    if (raw == null) continue
     const observation = {
       observedAt,
       resetAt: epochSecondsIso(raw.resets_at),
-      usedPct: raw.used_percentage,
+      usedPct: Number.isFinite(raw.used_percentage) ? raw.used_percentage : null,
     }
     const { status } = normalizeObservation(id, observation, now)
-    if (status === 'usable' || status === 'expired') windows[id] = observation
+    if (status === 'usable' || status === 'expired') useful = true
+    windows[id] = observation
   }
-  return windows
+  return useful ? windows : {}
 }
 
 async function acquireLock(database) {

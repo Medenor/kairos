@@ -79,3 +79,9 @@ Validate the local-only and transaction boundary first. Use the Codex flow as th
 - **Routing value and explainability**: T011–T015 reduce quota transcription and surface age, reset and per-window status. T016 and the story checkpoints verify accepted readings reach the existing dashboard.
 - **Determinism and regression safety**: T004, T013–T015, T017–T027 and T029 cover fixed eligibility rules, stable source selection, durable commits and recovery without changing routing rules.
 - **Privacy and dependencies**: T002–T009 and T016 verify the isolated local runtime and source authorization. T028–T029 document and check the same-machine boundary using existing runtime dependencies.
+
+## Phase 7: Convergence
+
+- [X] T030 CRITICAL Add regression tests in `src/localImport/workspaceStore.test.js` for `confirmManualQuotas` (future reset kept, expired reset cleared, history rows appended) and `resetWorkspaceQuotas` (live values and imported resets cleared, history and bindings kept) per Constitution III (partial)
+- [X] T031 Make `local-import/adapters/codex.js` reach the newest observation in an active rollout larger than the 16 MiB scan budget, within the existing scan bounds and still marking the scope `limited`, with a regression case in `local-import/adapters/codex.test.js` per FR-002 and US1/AC1 (partial)
+- [X] T032 Name each saved window in the import result of `src/components/QuotaImportPreview.jsx`, not only the number of saved readings, per plan: import workflow contract "Report the accepted and skipped fields" (partial)

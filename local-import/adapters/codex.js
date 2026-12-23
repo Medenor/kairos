@@ -95,10 +95,13 @@ async function collect(directory, depth, scan, files) {
 
 async function scanFile(root, path, scan, receive) {
   const { file, stat } = await openRegular(root, path)
-  let offset = 0
-  let lineOffset = 0
+  // Rollouts are append-only: when a file exceeds the remaining budget, read its end.
+  let offset = Math.max(0, stat.size - (MAX_BYTES - scan.bytes))
+  let lineOffset = offset
   let length = 0
-  let discarding = false
+  // A tail read can start inside a record, so skip through the next newline.
+  let discarding = offset > 0
+  if (discarding) scan.limited = true
   try {
     scan.opened += 1
     const chunk = Buffer.alloc(64 * 1024)

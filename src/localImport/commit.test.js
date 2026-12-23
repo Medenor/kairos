@@ -85,6 +85,8 @@ test('correcting a current imported history row clears its reset even if moved b
   const { next } = save(workspace, draftFrom(workspace))
   const result = applyReadingCorrection(next, next.readings[0].id, 19, older)
   assert.equal(result.readings[0].value, 19)
+  assert.equal(result.state[provider.id].q_session, 19)
+  assert.equal(result.state[provider.id][quotaTimeKey('q_session')], older)
   assert.equal(result.readings[0].resetAt, undefined)
   assert.equal(result.readings[1].resetAt, reset7d)
   assert.equal(currentReadings(result.state, [provider], result.readings, now)[provider.id][quotaResetKey('q_session')], undefined)
