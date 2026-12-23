@@ -1,85 +1,46 @@
 // `quota-sync`: automatic local quota sync to the shared-state service (feature 010).
 // Commands: run, status, and (added with the setup work) setup, stop and uninstall.
 import { parseArgs } from 'node:util'
-import { dirname, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { loadConfig } from '../config.js'
 import { createReader } from '../read.js'
 import { ConfigError, loadSyncConfig, syncConfigPath } from './config.js'
-import { classifyError, createSyncClient, resolveWorkspace } from './apiClient.js'
-import { acquireLock } from './lock.js'
-import { runSync } from './run.js'
-import { loadLocalStatuses, localStatusPath, recordStatuses } from './status.js'
+import { clientFor, performRun } from './execute.js'
+import { loadLocalStatuses, localStatusPath } from './status.js'
 import { loadWorld } from './plan.js'
+import { setupCommand } from './setup.js'
+import { isJobLoaded, removeJob, stopJob } from './schedule.js'
+import { rm } from 'node:fs/promises'
 
-const USAGE = 'Usage: quota-sync <run|status> --config <presets.json> [--dry-run]'
+const USAGE = 'Usage: quota-sync <setup|run|status|stop|uninstall> --config <presets.json> [--dry-run] [--interval <seconds>] [--api-base <url>] [--purge-config]'
 
 const OPTIONS = {
   config: { type: 'string' },
   'dry-run': { type: 'boolean', default: false },
+  interval: { type: 'string' },
+  'api-base': { type: 'string' },
+  'purge-config': { type: 'boolean', default: false },
 }
 
-function describeWindow({ window, outcome, reason }) {
-  return `${window} ${outcome === 'skipped' ? `skipped:${reason}` : reason ? `${outcome}:${reason}` : outcome}`
-}
-
-/** One line per source: ok, skipped:<reason> or problem:<reason>. Never a path, token or raw record. */
-export function formatSource(entry) {
-  const detail = entry.outcome === 'ok' && entry.windows.length ? ` (${entry.windows.map(describeWindow).join(', ')})` : ''
-  const status = entry.reason ? `${entry.outcome}:${entry.reason}` : entry.outcome
-  return `${entry.sourceId}: ${status}${detail}`
-}
-
-// A client that fails every call the same way: the run then reports the service problem for each source.
-const failingClient = (error) => ({ list: async () => { throw error } })
-
-async function clientFor(config, fetchImpl) {
-  let workspaceId = config.workspaceId
-  try {
-    workspaceId ??= await resolveWorkspace(config.apiBase, { fetchImpl })
-  } catch (error) {
-    return failingClient(error)
+async function loadSetup(values, deps) {
+  if (!values.config) {
+    deps.err('Select the quota source configuration with --config <presets.json>.')
+    return null
   }
-  return createSyncClient({ apiBase: config.apiBase, workspaceId, fetchImpl })
+  const presets = resolve(deps.cwd, values.config)
+  try {
+    return { presets, sources: await loadConfig(presets), config: await loadSyncConfig(syncConfigPath(presets)) }
+  } catch (error) {
+    deps.err(error instanceof ConfigError ? `${error.code}: ${error.message}` : `config_invalid: ${error.message}`)
+    return null
+  }
 }
 
 async function runCommand(values, deps) {
-  const { out, err, now, fetchImpl, readerFor } = deps
-  if (!values.config) {
-    err('Select the quota source configuration with --config <presets.json>.')
-    return 1
-  }
-  const presets = resolve(deps.cwd, values.config)
-  let sources
-  let config
-  try {
-    sources = await loadConfig(presets)
-    config = await loadSyncConfig(syncConfigPath(presets))
-  } catch (error) {
-    err(error instanceof ConfigError ? `${error.code}: ${error.message}` : `config_invalid: ${error.message}`)
-    return 1
-  }
-
-  const release = await acquireLock(dirname(presets))
-  if (!release) {
-    out('skipped:busy (another run is in progress)')
-    return 0
-  }
-  try {
-    const client = await clientFor(config, fetchImpl)
-    const started = now()
-    const result = await runSync({ config, sources, reader: readerFor(sources), client, now: started, dryRun: values['dry-run'] })
-    if (result.dryRun) out('dry run: nothing was written')
-    else await recordStatuses({ client, result, localFile: localStatusPath(presets), now: started, intervalSeconds: config.intervalSeconds })
-    for (const entry of result.sources) out(formatSource(entry))
-    return 0
-  } catch (error) {
-    // Anything unexpected is a bug, not a source problem. Say so without leaking data.
-    err(`run_failed: ${classifyError(error) === 'unknown' ? error.message : classifyError(error)}`)
-    return 1
-  } finally {
-    await release()
-  }
+  const loaded = await loadSetup(values, deps)
+  if (!loaded) return 1
+  return performRun({ ...loaded, deps, dryRun: values['dry-run'] })
 }
 
 // What the dashboard can read for the mapped provider and quotas, or null when the service cannot be read.
@@ -104,21 +65,10 @@ function describeMapping(mapping, providers) {
 }
 
 async function statusCommand(values, deps) {
-  const { out, err, now, fetchImpl } = deps
-  if (!values.config) {
-    err('Select the quota source configuration with --config <presets.json>.')
-    return 1
-  }
-  const presets = resolve(deps.cwd, values.config)
-  let sources
-  let config
-  try {
-    sources = await loadConfig(presets)
-    config = await loadSyncConfig(syncConfigPath(presets))
-  } catch (error) {
-    err(error instanceof ConfigError ? `${error.code}: ${error.message}` : `config_invalid: ${error.message}`)
-    return 1
-  }
+  const { out, now, fetchImpl } = deps
+  const loaded = await loadSetup(values, deps)
+  if (!loaded) return 1
+  const { presets, sources, config } = loaded
   const statuses = await loadLocalStatuses(localStatusPath(presets))
   const client = await clientFor(config, fetchImpl)
   const providers = await catalogueNames(config, client, now())
@@ -140,6 +90,28 @@ async function statusCommand(values, deps) {
   return problems > 0 ? 2 : 0
 }
 
+async function stopCommand(deps) {
+  const result = await stopJob(deps.job)
+  deps.out(result.stopped ? 'Login job stopped. Configuration and shared records are kept.' : 'There is no login job on this system.')
+  return 0
+}
+
+async function uninstallCommand(values, deps) {
+  const result = await removeJob(deps.job)
+  deps.out(result.removed ? 'Login job removed. Configuration and shared records are kept.' : 'There is no login job on this system.')
+  if (values['purge-config']) {
+    if (!values.config) {
+      deps.err('--purge-config needs --config <presets.json> to find the files to remove.')
+      return 1
+    }
+    const presets = resolve(deps.cwd, values.config)
+    await rm(syncConfigPath(presets), { force: true })
+    await rm(localStatusPath(presets), { force: true })
+    deps.out('Sync configuration and local status removed.')
+  }
+  return 0
+}
+
 export async function main(argv, overrides = {}) {
   const deps = {
     out: console.log,
@@ -148,9 +120,10 @@ export async function main(argv, overrides = {}) {
     now: Date.now,
     fetchImpl: undefined,
     readerFor: (sources) => createReader(sources),
-    jobState: async () => 'unknown',
+    job: {},
     ...overrides,
   }
+  deps.jobState ??= () => isJobLoaded(deps.job)
   let parsed
   try {
     parsed = parseArgs({ args: argv, options: OPTIONS, allowPositionals: true })
@@ -161,6 +134,9 @@ export async function main(argv, overrides = {}) {
   const [command] = parsed.positionals
   if (command === 'run') return runCommand(parsed.values, deps)
   if (command === 'status') return statusCommand(parsed.values, deps)
+  if (command === 'setup') return setupCommand(parsed.values, deps)
+  if (command === 'stop') return stopCommand(deps)
+  if (command === 'uninstall') return uninstallCommand(parsed.values, deps)
   deps.err(command ? `Unknown command: ${command}\n${USAGE}` : USAGE)
   return 1
 }

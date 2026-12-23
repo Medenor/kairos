@@ -7,7 +7,7 @@ import {
   ConfigError, DEFAULT_INTERVAL_SECONDS, bindingsStatus, loadSyncConfig, syncConfigPath, writeSyncConfig,
 } from './config.js'
 import {
-  WEEKLY_ID, WEEKLY_Q_SESSION, WEEKLY_Q_WEEK, MONTHLY_ID, MONTHLY_Q, PAYG_ID, PAYG_Q, sampleMonthly, sampleWeekly, samplePayg,
+  WEEKLY_ID, WEEKLY_Q_SESSION, WEEKLY_Q_WEEK, MONTHLY_ID, MONTHLY_Q, PAYG_ID, PAYG_Q, sampleMonthly, samplePayg, sampleWeekly,
 } from '../../src/providers/fixtures/sampleProviders.js'
 
 const valid = (extra = {}) => ({

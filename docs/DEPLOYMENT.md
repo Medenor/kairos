@@ -139,6 +139,55 @@ printf '%s' "$input" | /path/to/existing-statusline.sh
 
 The first useful capture arrives after a Claude Code API response supplies subscription quota data. The 5-hour and 7-day windows may arrive independently, and Claude Code can omit a window after its reset. Startup and gateway-only inputs retain the prior capture. A new partial capture shows the missing window in the review and saving it preserves that quota's existing reading. See [Claude Code's status-line documentation](https://code.claude.com/docs/en/statusline#rate-limit-usage) and [Kairos's synthetic setup](../specs/009-local-quota-import/quickstart.md#synthetic-source-setup).
 
+## Automatic local quota sync (optional)
+
+The automatic sync writes your Codex and Claude Code quota readings straight into the production dashboard, so you stop typing them. It runs on the machine that holds the CLI data, reads it with the same readers as the local import above, and writes the result to your shared-state service. Every device that shows the dashboard then sees the values through normal sync. It needs the [shared backend](#shared-stack-backend--frontend) and a provider with percentage quotas in the dashboard. Specification: [`specs/010-local-import-bridge`](../specs/010-local-import-bridge/spec.md).
+
+### Prerequisites
+
+- Node.js 26 or newer, no extra npm packages, and this repository built or checked out on that machine.
+- The preset file from the [local import](#local-cli-quota-import-optional) with a Codex source and, for Claude Code, the [status-line wrapper](#connect-claude-codes-status-line). The sync reads the capture file the wrapper writes.
+- The shared-state API reachable from that machine (for example `http://<host>:8888/api/v1`). The service's `LAN_ONLY` rule applies: a machine outside the allowed subnets is refused and shown as `backend_rejected`.
+
+### Set up once
+
+```bash
+npm run quota-sync -- setup --config ~/kairos-presets/presets.json [--interval 300] [--api-base http://<host>:8888/api/v1]
+```
+
+`setup` checks the service, lists your providers and their percentage quotas, and asks which quota each source window (`5h` and `7d`) should update. Removed providers and currency quotas are not offered. A quota can feed from one source only. It then prints what will leave the machine and asks for `y` before it writes anything. After that it stores the mapping in `sync.json` beside the preset file (mode `0600`), installs a macOS LaunchAgent `local.kairos.quota-sync` that runs at login and every interval (default 5 minutes, allowed 60 to 3600 seconds), and runs one refresh. Run `setup` again to change the mapping or the interval.
+
+On a system without launchd, `setup` prints a cron line and a systemd timer instead, built from the same command. Install one of them by hand.
+
+### Day to day
+
+| Command | What it does |
+| --- | --- |
+| `npm run quota-sync -- status --config <presets.json>` | Per source: mapped provider and quotas, last success, last observation, current problem and whether the login job is loaded. Exit code 2 when a source has a problem. |
+| `npm run quota-sync -- run --config <presets.json> [--dry-run]` | One refresh now. `--dry-run` decides and prints without writing. |
+| `npm run quota-sync -- stop` | Unloads the job and keeps it from loading at login. Configuration and readings stay. |
+| `npm run quota-sync -- uninstall --config <presets.json> [--purge-config]` | Removes the job. `--purge-config` also removes `sync.json` and the local status copy. |
+
+A synced value shows "From Codex" or "From Claude Code" next to its age. A reading you type by hand that is newer than the last observation is never overwritten. If the sync stops or a CLI changes its output, the Quotas page shows a notice that names the source and the cause, with the last time it worked.
+
+### When the dashboard shows a notice
+
+| Cause | Meaning and fix |
+| --- | --- |
+| `missing` | No Codex sessions folder, or no Claude Code capture file yet. Use the CLI once, and check the preset paths and the status-line wrapper. |
+| `unreadable` | The source could not be read. Check permissions of the configured paths. |
+| `incompatible` | The CLI's output is no longer recognized. Update Kairos, or report the issue. Manual entry still works. |
+| `no_snapshot` | No quota reading has been recorded yet. Use the CLI once. |
+| `scan_limited` | The bounded scan reached its limit before finding a reading. |
+| `backend_unreachable` | This machine could not reach the shared service. The status is kept locally and sent once it answers. |
+| `backend_rejected` | The service refused this machine (outside `ALLOWED_SUBNETS`). |
+| `mapping_broken` | A mapped quota was deleted or changed type. Run `setup` again. |
+| not reporting since | The sync has not checked in for three heartbeat periods (45 minutes by default): the login job may not be running, or the machine is asleep or off. Run `status`. |
+
+### What leaves the machine
+
+Only quota percentages, observation and reset times, the source kind (`codex` or `claude`) and the sync status go to your shared-state service. No file path, source label or id, session or account identifier, or raw record is sent. The sync opens no listening port, reads no credential store and makes no provider request. The [local import](#local-cli-quota-import-optional) dedicated dashboard remains the manual route, where each reading is reviewed before it is saved. See [the security model](SECURITY.md#automatic-local-quota-sync).
+
 ## Surplus runner (optional)
 
 The runner starts approved ideas with your subscription-signed-in `claude` or `codex` CLI when a provider you declared has quota that would expire unused at its reset. It runs on one device, is optional, and is not needed by the dashboard: without it, the dashboard only suggests ideas.

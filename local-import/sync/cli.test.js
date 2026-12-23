@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { main } from './cli.js'
@@ -38,7 +38,10 @@ async function setup(t) {
   const errors = []
   const call = (args, extra = {}) => main(args, {
     out: (line) => lines.push(line), err: (line) => errors.push(line), now: () => NOW,
-    readerFor: (sources) => createReader(sources, { now: () => NOW }), ...extra,
+    readerFor: (sources) => createReader(sources, { now: () => NOW }),
+    // Never reach the real launchctl: an answer of 113 reads as "not loaded".
+    job: { platform: 'darwin', uid: 501, run: async () => ({ code: 113, stdout: '', stderr: '' }) },
+    ...extra,
   })
   return { root, presets, service, lines, errors, call }
 }
@@ -141,7 +144,7 @@ test('status exits 2 and names the problem when a source is broken', async (t) =
   assert.equal(await world.call(['status', '--config', world.presets]), 2)
   assert.ok(world.lines.includes(`  problem: missing since ${new Date(NOW).toISOString()}`), world.lines.join('\n'))
   assert.ok(world.lines.includes('  problem: none'))
-  assert.ok(world.lines.includes('login job: unknown'))
+  assert.ok(world.lines.includes('login job: not loaded'))
   // Nothing in the output names a path or a token.
   assert.equal(world.lines.join('\n').includes(world.root), false)
 })
@@ -161,4 +164,21 @@ test('status reports an invalid configuration like run does', async (t) => {
   await rm(join(world.root, 'sync.json'))
   assert.equal(await world.call(['status', '--config', world.presets]), 1)
   assert.match(world.errors.at(-1), /config_missing/)
+})
+
+test('stop and uninstall go through launchctl and keep the configuration unless asked', async (t) => {
+  const world = await setup(t)
+  const calls = []
+  const job = { platform: 'darwin', uid: 501, agentsDir: join(world.root, 'agents'), run: async (...call) => { calls.push(call); return { code: 0 } } }
+  assert.equal(await world.call(['stop'], { job }), 0)
+  assert.deepEqual(calls.map(([, [verb]]) => verb), ['disable', 'bootout'])
+  calls.length = 0
+  assert.equal(await world.call(['uninstall', '--config', world.presets], { job }), 0)
+  assert.deepEqual(calls.map(([, [verb]]) => verb), ['bootout'])
+  await stat(join(world.root, 'sync.json'))
+  assert.equal(await world.call(['uninstall', '--config', world.presets, '--purge-config'], { job }), 0)
+  await assert.rejects(() => stat(join(world.root, 'sync.json')))
+  assert.equal(await world.call(['uninstall', '--purge-config'], { job }), 1)
+  // The shared records stay: stopping the sync never deletes a reading.
+  assert.equal(world.service.writes().filter(({ method }) => method === 'DELETE').length, 0)
 })

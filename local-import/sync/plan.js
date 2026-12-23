@@ -14,7 +14,9 @@ export const recordKey = (recordType, logicalKey) => `${recordType}\u0000${logic
 export async function loadWorld(client, now) {
   const records = await client.list()
   const catalogue = applyCatalogueRecords(emptyCatalogue(), records)
-  const providers = Object.values(catalogue.providers).filter((provider) => provider.status === 'active')
+  // In the dashboard's order, so a list built from it reads as the dashboard does.
+  const ranked = [...catalogue.order, ...Object.keys(catalogue.providers).filter((id) => !catalogue.order.includes(id))]
+  const providers = ranked.map((id) => catalogue.providers[id]).filter((provider) => provider?.status === 'active')
   const { state } = applyServerRecords({ state: {}, recordIndex: {}, weeklyHistory: [], historyIndex: {} }, records, { now: new Date(now) })
   const readings = records
     .filter((record) => record.record_type === 'snapshot' && record.logical_key?.startsWith(READING_PREFIX))

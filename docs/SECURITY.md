@@ -28,6 +28,24 @@ The optional importer starts a dedicated dashboard bound to `127.0.0.1`. Its add
 
 The source preset file explicitly selects trusted local paths. Codex scanning opens bounded, regular session files under the configured root. The Claude Code capture stores only allowlisted quota percentages, reset instants and observation times in a private local directory. The reader returns those quota fields and sanitized diagnostics. The import flow makes zero provider requests, opens zero credential stores and keeps the catalogue, bindings, readings and history in the dedicated browser workspace. Shared sync, migration and export are unavailable in that workspace. Static and shared deployments support manual entry. [Local import deployment](DEPLOYMENT.md#local-cli-quota-import-optional)
 
+## Automatic local quota sync
+
+The optional `quota-sync` agent (feature 010) writes local Codex and Claude Code quota readings to the shared-state service so the production dashboard updates by itself. It relaxes two rules of the [local import](#local-cli-quota-import) above on purpose, at the owner's request: a reading is saved without a review step, and it reaches shared state. The mitigations:
+
+| Question | Answer |
+| --- | --- |
+| What does it write? | Only for quotas you mapped during `setup`, only percentage quotas: the quota value, its reading stamp and its reset instant, one reading history row per written reading (with a `source` of `codex` or `claude`), and one status record per source kind. Never provider definitions, schedules, history anchors, ideas, policy, surplus records, currency quotas or any unmapped quota. |
+| Which reading wins? | The shared 009 rules, as pure functions used by both the agent and the dashboard: stale, expired, invalid and unknown-reset windows are skipped, an observation that is not newer than what the dashboard shows is skipped (a newer manual or other-device reading always wins), a duplicate does not refresh the age, and a version conflict is re-read and decided again. |
+| What leaves the machine? | Percentages, observation and reset times, the source kind and status. Not paths, source labels or ids, session or account identifiers, or raw records. A test captures every request body and checks it against an allowlist. |
+| Does it open a port? | No. It is a client only, with no listening socket. The 009 loopback reader and its capability link are not used. |
+| What does it read? | Only the configured preset paths, with the 009 bounds. No credential store, no provider request. |
+| What is stored locally? | `sync.json` (mapping and API base) and `sync-status.json`, both mode `0600` in the preset directory, and a launchd definition that holds absolute paths and the interval but no environment variable or secret. |
+| How does the dashboard treat the records? | As untrusted data. A status record that does not validate is ignored, and the dashboard never lets a synced value or status authorise anything. |
+
+### Residual risk
+
+The shared-state service has no authentication ([above](#what-the-shared-backend-does-and-does-not-protect)). Any client the `LAN_ONLY` subnet list allows can already write records, and that now includes a forged reading or a forged status. A forged status can only raise or hide a notice, and a forged reading can only be replaced by a newer real one. Keep the service on a trusted network and keep `ALLOWED_SUBNETS` narrow. A failure to reach the service is reported as `backend_unreachable` and never retried in a loop: the next scheduled run decides again.
+
 ## Surplus runner
 
 The `runner/` CLI (feature 006) is optional. It is the only component that starts processes: it runs a signed-in `claude` or `codex` terminal tool on an idea, inside a disposable copy of a working folder, while a subscription quota would otherwise expire. It has no listening socket and is a client of the shared-state API. Design rationale: [`specs/006-surplus-runner/research.md`](../specs/006-surplus-runner/research.md) (D5, D7, D10).

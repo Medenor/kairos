@@ -7,6 +7,7 @@ npm test                 # frontend + backend + runner
 npm run test:frontend    # node --test src/        (pure logic, no DOM)
 npm run test:backend     # backend: node --test "tests/**/*.test.js"
 npm run test:runner      # node --test runner/     (runner CLI, fake tool, fake API)
+npm run test:local-import  # node --test local-import/ tests/integration/  (local import readers and the quota sync)
 node --test src/utils.reset.test.js          # single file
 node --test --test-name-pattern="tiebreak" src/   # single test by name
 ```
@@ -52,3 +53,11 @@ There is no coverage gate yet; keep new code covered by the tests above.
 - Runner: `loop.guardrails.providers.test.js` (store writes never authorise a run), `loop.lifecycle.providers.test.js` (stop watcher on removal, switch-off, tool change), `index.providers.test.js` (`allow`, `disallow`, `status`), `config.providers.test.js`. `loop.testkit.js` declares a real provider record and a pinned allowance for its world.
 - Backend: `backend/tests/contract/provider-records.contract.test.js` and the provider case of `us3-backup-restore.test.js`.
 - Tests that depend on the day set `process.env.TZ` and restore it; `test:runner` suites that start fake tools can take several seconds, run a single file with `node --test --test-timeout=20000 runner/<file>`.
+
+## Feature 010 suites (automatic local quota sync)
+
+- Pure rules: `src/localImport/syncRules.test.js` (decision table, `remaining_pct` conversion, clock edge cases, status states, badge selector, status fold) and `src/history/readings.test.js` (optional `source`).
+- Agent: `local-import/sync/*.test.js`. `sync.testkit.js` builds two mapped providers, a reader over fake adapters and a fake service; `fakeService.js` wraps the runner's `fake-api.js` (versions, `VERSION_CONFLICT`, `DUPLICATE_LOGICAL_KEY`, `setOffline`, `failNext`) and adds dashboard-shaped helpers. `run.test.js` covers decisions and conflicts (and drift and broken mappings on the real 009 readers over synthetic data), `payload.test.js` the allowlist of what is sent, `setup.test.js` and `cli.test.js` the commands with scripted answers, `schedule.test.js` the launchd definition through an injected `launchctl` runner (a test never loads a real job).
+- Real backend: `local-import/sync/backend.contract.test.js` starts `backend/src/server.js` on a temporary database and port and checks that a non-browser client can write every record the sync writes. The `LAN_ONLY` refusal case connects through this machine's LAN address and is skipped when there is none. It needs the `sqlite3` CLI.
+- UI: `src/components/syncBadge.test.js` and `QuotaSyncNotice.test.js` render the real components to static markup through Vite SSR.
+- Round trip: `tests/integration/local-import-sync.test.js` runs the agent and reads the result with the dashboard's own folds.
