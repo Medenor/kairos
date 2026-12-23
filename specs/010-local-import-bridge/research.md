@@ -31,7 +31,7 @@
 
 ## R6. Status and format drift reporting
 
-- **Decision**: one `routing_config` record per source kind, `quota-sync-status:{codex|claude}`, written by the agent. It holds `checkedAt`, `lastSuccessAt`, `lastObservedAt`, `heartbeatSeconds`, `scope`, and `problem` (`reason`, `since`) with reasons from the 009 allowlist plus `backend_unreachable` and `mapping_broken`. Drift appears as `incompatible` (added in 009 today). To limit revision growth, the status is updated only when it changes or every 15 minutes; the dashboard treats a status older than three heartbeat periods (45 minutes) as "not reporting".
+- **Decision**: one `routing_config` record per source kind, `quota-sync-status:{codex|claude}`, written by the agent. It holds `checkedAt`, `lastSuccessAt`, `lastObservedAt`, `heartbeatSeconds`, `scope`, and `problem` (`reason`, `since`) with reasons from the 009 allowlist plus `backend_unreachable`, `backend_rejected` (HTTP 403 `LAN_ONLY`) and `mapping_broken`. Drift appears as `incompatible` (added in 009 today). To limit revision growth, the status is updated only when it changes or every 15 minutes; the dashboard treats a status older than three heartbeat periods (45 minutes) as "not reporting".
 - **Rationale**: the backend keeps a revision per update. A 5-minute update per source would add hundreds of rows a day for no information.
 - **Spec impact**: FR-008's "three refresh intervals" becomes "three heartbeat periods (default 15 minutes)". The spec is updated with this plan.
 - **Alternatives**: a status field inside each reading (absent when nothing is written), a log file only (invisible from other devices).

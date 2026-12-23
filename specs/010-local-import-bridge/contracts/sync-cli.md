@@ -8,7 +8,7 @@ Entry: `npm run quota-sync -- <command> [options]` (`node local-import/sync/cli.
 | --- | --- |
 | 009 presets file (`--config`) | Sources, unchanged format. |
 | `sync.json` beside it | Mapping and API base, see [data-model.md](../data-model.md#sync-configuration-syncjson-machine-local-mode-0600). Mode 0600 in a 0700 directory. |
-| Login job | macOS LaunchAgent `local.kairos.quota-sync` in the user's agents folder, runs `run` every 300 seconds and at load. |
+| Login job | macOS LaunchAgent `local.kairos.quota-sync` in the user's agents folder, runs `run` every `intervalSeconds` (default 300) and at load. |
 | Lock | Advisory lock file in the presets directory so two runs never overlap. |
 
 All commands take `--config <presets.json>` (absolute path).
@@ -18,7 +18,7 @@ All commands take `--config <presets.json>` (absolute path).
 ### `setup`
 
 1. Loads the presets file and lists its sources.
-2. Asks for the shared-state API base and checks `GET /health`.
+2. Asks for the shared-state API base and checks `GET /health`. Accepts `--interval <seconds>` (default 300, range 60 to 3600), stored as `intervalSeconds` in `sync.json` and used for the login job and the heartbeat.
 3. Lists active providers and percentage quotas from the workspace. For each source, asks for a provider and a quota for each window (or skip).
 4. Prints the disclosure: *"Kairos will send quota percentages, observation and reset times and sync status from this machine to `<apiBase>` every 5 minutes. It will not send file paths, source names or session data."* Requires `y` to continue.
 5. Writes `sync.json`, installs and loads the login job, runs one refresh and prints the result per source.

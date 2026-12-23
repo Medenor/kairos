@@ -38,6 +38,7 @@ Writes use `expected_version` for updates. On `VERSION_CONFLICT` the agent re-re
 
 - Created on the first run, then updated with `expected_version`.
 - Updated when the content changes (other than `checkedAt`) or when `checkedAt` is older than the heartbeat.
+- An HTTP 403 `LAN_ONLY` answer is reported as `backend_rejected` (the machine is outside the allowed subnets), and a network error or timeout as `backend_unreachable`.
 - When the service is unreachable the status cannot be published. It is kept locally for `status`, and the dashboard reaches the `silent` state after three heartbeat periods.
 - Not a catalogue record: `applyServerRecords` and the catalogue and surplus folds ignore its key. A reader that finds an invalid status record ignores it and shows nothing.
 

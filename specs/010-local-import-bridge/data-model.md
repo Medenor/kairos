@@ -6,6 +6,7 @@
 | --- | --- |
 | `schemaVersion` | `1`. Anything else is rejected as incompatible. |
 | `apiBase` | `http(s)` URL including the API prefix, for example the shared service on the LAN. |
+| `intervalSeconds` | Optional integer from 60 to 3600, default 300. Drives the login job and the status heartbeat. |
 | `workspaceId` | Optional. When absent the default workspace is resolved at run time. |
 | `mappings` | Object keyed by a source `id` from the 009 presets file. Each value holds `providerId` (`p_…`) and `windows`: `5h` and `7d` to a quota id (`q_…`). At least one window. A quota is mapped at most once. |
 
@@ -49,9 +50,9 @@ See [contracts/shared-records.md](contracts/shared-records.md).
 | `checkedAt` | Time of the last run that reached a decision for this source. |
 | `lastSuccessAt` | Last run that wrote or confirmed a usable reading. `null` before the first. |
 | `lastObservedAt` | Observation time of the newest reading used. |
-| `heartbeatSeconds` | Period the agent promises to report within (default 900). |
+| `heartbeatSeconds` | Period the agent promises to report within: the larger of 900 and the refresh interval. |
 | `scope` | `complete` or `limited` (scan bounds, as in 009). |
-| `problem` | `null`, or `{ reason, since }` where `reason` is one of `missing`, `unreadable`, `incompatible`, `no_snapshot`, `scan_limited`, `backend_unreachable`, `mapping_broken`. |
+| `problem` | `null`, or `{ reason, since }` where `reason` is one of `missing`, `unreadable`, `incompatible`, `no_snapshot`, `scan_limited`, `backend_unreachable`, `backend_rejected`, `mapping_broken`. |
 
 ### States (dashboard)
 

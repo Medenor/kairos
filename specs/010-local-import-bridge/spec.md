@@ -20,7 +20,7 @@ As someone who tracks Codex and Claude Code in my production dashboard, I want m
 
 **Acceptance Scenarios**:
 
-1. **Given** the sync is set up and a fresh Codex reading exists, **when** one refresh interval passes, **then** the mapped quotas in the production dashboard show the new values, reset times and observation time, on every device that opens it.
+1. **Given** the sync is set up and a fresh Codex reading exists, **when** one refresh interval passes (plus the dashboard's 3-second pull), **then** the mapped quotas in the production dashboard show the new values, reset times and observation time, on every device that opens it.
 2. **Given** the sync is running, **when** I use Claude Code and its status line reports new limits, **then** the mapped quotas update at the next refresh.
 3. **Given** a provider card, **when** a quota was updated by the sync, **then** it shows where the value came from and how old it is (for example "from Codex, 4 min ago"), so I can tell it from a manual entry.
 4. **Given** I enter a reading by hand that is newer than the last imported one, **when** the next refresh runs, **then** my manual reading is kept.
@@ -83,7 +83,7 @@ As a user, I want a short setup that connects each CLI source to the providers a
 - **FR-002**: The sync MUST read Codex session readings and Claude Code status-line captures with the same selection, window identification, freshness and format-recognition rules as 009, and MUST read only the configured sources.
 - **FR-003**: The sync MUST write each usable reading to the mapped quotas of the production dashboard through the shared-state service, as the user's own quota values with their observation time and reset instant, so every device sees them through ordinary sync.
 - **FR-004**: The sync MUST NOT require a review step, a click, a browser tab or the dedicated local dashboard.
-- **FR-005**: The sync MUST write only to quotas the user mapped during setup, only percentage quotas, and only the quota value, its reading stamp and its reset. It MUST NOT change provider definitions, schedules, history anchors, ideas, policy or any other record.
+- **FR-005**: The sync MUST write only to quotas the user mapped during setup, only percentage quotas, and only these records: the quota's value, reading stamp and reset, one reading history row for each written reading (as a manual entry writes), and the per-source status. It MUST NOT change provider definitions, schedules, history anchors, ideas, policy or any other record.
 - **FR-006**: Conflict rules MUST match 009 and manual entry: a reading MUST NOT overwrite a newer saved reading (manual or from another device), a duplicate observation MUST NOT refresh its age, stale, expired, invalid or unknown-reset windows MUST NOT be written as current, and saving one window MUST preserve the other.
 - **FR-007**: The production dashboard MUST mark a quota value that came from the sync with its source and age, and MUST keep manual entry available and unchanged.
 - **FR-008**: The sync MUST publish a status record per source: last successful refresh, last observation used, and the last problem with a stable reason (missing, unreadable, incompatible, no snapshot, scan limited, backend unreachable, mapping broken). The production dashboard MUST show a visible notice when a source has a problem or has not reported for longer than three heartbeat periods (default 15 minutes, so 45 minutes).
@@ -121,17 +121,18 @@ Risks accepted: a faulty CLI reading is saved without a human check, and anythin
 
 ### Measurable Outcomes
 
-- **SC-001**: After one-time setup, a new reading from Codex or Claude Code appears in the production dashboard within one refresh interval plus the dashboard's normal sync delay, with zero user actions and zero values typed.
+- **SC-001**: After one-time setup, a new reading from Codex or Claude Code appears in the production dashboard within 6 minutes (one 5-minute refresh plus the dashboard's 3-second pull), with zero user actions and zero values typed.
 - **SC-002**: For both sources, every valid fixture produces the expected percentage, observation time and reset for each mapped quota, visible on a second device, and survives a reload.
 - **SC-003**: In every stale, expired, malformed, empty, newer-saved, duplicate, unreachable-backend and broken-mapping scenario, no quota receives a wrong or older value, and the user can see the specific problem within three heartbeat periods.
 - **SC-004**: When a CLI output format changes, the source is reported as incompatible in the dashboard at the next refresh, with the time it last worked.
-- **SC-005**: Inspection finds that the sync writes no record other than mapped quota values and source status, sends no field outside the allowlist, opens no listening port and makes no provider request.
+- **SC-005**: Inspection finds that the sync writes no record other than mapped quota values, their reading history rows and source status, sends no field outside the allowlist, opens no listening port and makes no provider request.
 - **SC-006**: After a restart of the Mac, the sync resumes without user action.
 
 ## Assumptions
 
 - The user opens the production dashboard in a browser, uses it in shared mode through the existing shared-state service, and that service is reachable from the Mac running the CLIs (same machine or same LAN).
 - The CLIs run on that Mac, Node.js 26 or newer is available, and the user accepts a background job running under their login.
+- The sync reports its status at a heartbeat period of 15 minutes by default, or the refresh interval if that is longer. The dashboard treats a source as not reporting after three heartbeat periods. "Refresh interval" means how often the sync reads sources, and "heartbeat period" how often it must report.
 - Decided 2026-12-23: the default interval is 5 minutes, and the Claude Code status-line capture is the only Claude source.
 - The Claude Code status-line capture from 009 is the source for Claude Code, since the CLI exposes the limits only through that hook. It updates when Claude Code responds.
 - The mapping lives on the Mac, not in shared state, because it names local sources.
