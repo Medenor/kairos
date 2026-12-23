@@ -44,4 +44,4 @@ Live smoke test on Orca 1.4.320, 2026-12-23. Times are UTC. The watcher started 
 | Provider | Window | Observation time | First seen on disk | Isolated dashboard and replay |
 | --- | --- | --- | --- | --- |
 | Codex | 5 h | 16:06:12 | 16:11:15 | From Orca. Replay preserved the observation timestamp and added zero rows. |
-| Claude | Pending | — | — | Live observation in progress. |
+| Claude | 5 h | 16:21:11 | 16:26:15 | From Orca. Replay preserved the observation timestamp and added zero rows. |

@@ -199,12 +199,12 @@ A synced value shows “From Codex”, “From Claude Code” or “From Orca”
 | `scan_limited` | The Orca readings file exceeds 2 MiB or a terminal scan reached its limit. |
 | `backend_unreachable` | This machine could not reach the shared service. The status is kept locally and sent once it answers. |
 | `backend_rejected` | The service refused this machine (outside `ALLOWED_SUBNETS`). |
-| `mapping_broken` | A mapped quota was deleted or changed type. Run `setup` again. |
+| `mapping_broken` | A quota was deleted or changed type, a preset changed kind or disappeared, or two bindings conflict. Run `setup` again. |
 | not reporting since | The sync has not checked in for three heartbeat periods (45 minutes by default): the login job may not be running, or the machine is asleep or off. Run `status`. |
 
 ### What leaves the machine
 
-Only quota percentages, observation and reset times, the source kind (`codex`, `claude`, `orca-codex` or `orca-claude`) and the sync status go to your shared-state service. No file path, source label or id, session or account identifier, or raw record is sent. The sync opens no listening port, reads no credential store and makes no provider request. The [local import](#local-cli-quota-import-optional) dedicated dashboard remains the manual route, where each reading is reviewed before it is saved. See [the security model](SECURITY.md#automatic-local-quota-sync).
+The shared-state service receives quota percentages, observation and reset times, the mapped quota metadata, the source kind (`codex`, `claude`, `orca-codex` or `orca-claude`) and sync status. No file path, source label or id, session or account identifier, or raw record is sent. The sync opens no listening port, reads no credential store and makes no provider request. The [local import](#local-cli-quota-import-optional) dedicated dashboard remains the manual route, where each reading is reviewed before it is saved. See [the security model](SECURITY.md#automatic-local-quota-sync).
 
 ## Surplus runner (optional)
 

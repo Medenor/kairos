@@ -58,7 +58,7 @@ Tasks marked `[P]` can run in parallel within their dependency group. Write the 
 - [x] T023 [P] Document preset setup, explicit account selection, source precedence, polling versus persisted age and troubleshooting in `docs/DEPLOYMENT.md`. Describe the existing local-data boundary in `docs/SECURITY.md`.
 - [x] T024 [P] Add the user-visible Orca sync entry under `[UNRELEASED]` in `CHANGELOG.md`.
 - [x] T025 Run the fixture and boundary checks in `specs/011-orca-quota-sync/quickstart.md` and the lint, test, build and path checks from `package.json`.
-- [ ] T026 Use an isolated backend for the live Claude and Codex Orca chat checks described in `specs/011-orca-quota-sync/quickstart.md`. Observe up to 30 minutes per provider. Record app version, observed and first-seen timestamps for a changed point per provider, dashboard provenance and replay results. If no change appears, record an inconclusive outcome and leave that provider's live verification open. Keep account selectors, local paths and chat contents out of the evidence.
+- [x] T026 Use an isolated backend for the live Claude and Codex Orca chat checks described in `specs/011-orca-quota-sync/quickstart.md`. Observe up to 30 minutes per provider. Record app version, observed and first-seen timestamps for a changed point per provider, dashboard provenance and replay results. If no change appears, record an inconclusive outcome and leave that provider's live verification open. Keep account selectors, local paths and chat contents out of the evidence.
 
 ## Dependencies & Execution Order
 
