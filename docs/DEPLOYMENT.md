@@ -151,6 +151,10 @@ Automatic sync reads quota observations from Codex sessions, Claude Code status-
 
 ### Add Orca presets
 
+Updating the dashboard container adds Orca support to the dashboard. The automatic sync job runs separately on the machine with Orca and keeps its existing preset file and quota mappings. Update the Kairos checkout on that machine before adding Orca.
+
+For an existing terminal-only setup, add Orca to the automatic sync presets. If you also use manual import, copy the existing presets to a file such as `sync-presets.json` in the same directory and add Orca to that copy. Keeping it in the same directory lets setup reuse your existing `sync.json` settings.
+
 In a version 1 presets file, add the entries you need to the `sources` array. Use the actual path to the `orca-usage-readings.json` file that Orca writes on your machine. Relative paths resolve from the presets file's directory.
 
 ```json
@@ -174,6 +178,8 @@ npm run quota-sync -- setup --config ~/kairos-presets/presets.json [--interval 3
 ```
 
 `setup` checks the service, lists your providers and their percentage quotas, and asks which quota each source window (`5h` and `7d`) should update. Removed providers and currency quotas are not offered. A quota can accept both the terminal and Orca sources for the same provider family and window. The newest eligible incoming point wins, with terminal precedence when incoming timestamps tie. A saved reading at the same or a newer instant keeps precedence. It then prints what will leave the machine and asks for `y` before it writes anything. After that it stores the mapping in `sync.json` beside the preset file (mode `0600`), installs a macOS LaunchAgent `local.kairos.quota-sync` that runs at login and every interval (default 5 minutes, allowed 60 to 3600 seconds), and runs one refresh. Run `setup` again to change the mapping or the interval.
+
+When adding Orca to an existing job, run `setup` with the updated sync presets file. Keep your existing terminal mappings and map each Orca window to its corresponding quota. Use the same preset file with `status` and `run --dry-run` to verify the sources. A healthy Orca source may skip a window with `newer_saved` when Kairos already has an equally recent or newer reading.
 
 On a system without launchd, `setup` prints a cron line and a systemd timer instead, built from the same command. Install one of them by hand.
 
