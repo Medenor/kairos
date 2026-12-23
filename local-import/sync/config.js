@@ -27,6 +27,45 @@ const isObject = (value) => value !== null && typeof value === 'object' && !Arra
 
 export const syncConfigPath = (presetsFile) => join(dirname(presetsFile), 'sync.json')
 
+export function canShareTarget(first, second) {
+  return first.window === second.window
+    && ['claude', 'codex'].some((kind) =>
+      (first.kind === kind && second.kind === `orca-${kind}`)
+      || (second.kind === kind && first.kind === `orca-${kind}`))
+}
+
+function targetBindings(mappings, sources) {
+  const targets = new Map()
+  for (const [sourceId, mapping] of Object.entries(mappings)) {
+    const source = sources?.find(({ id }) => id === sourceId)
+    if (sources && !source) continue
+    for (const [window, quotaId] of Object.entries(mapping.windows)) {
+      if (!quotaId) continue
+      const key = `${mapping.providerId}:${quotaId}`
+      if (!targets.has(key)) targets.set(key, [])
+      targets.get(key).push({ sourceId, window, quotaId, kind: source?.kind ?? mapping.kind })
+    }
+  }
+  return targets.values()
+}
+
+/** Conflicts are marked for every binding to that target. Unrelated windows remain usable. */
+export function mappingIssues(config, sources) {
+  const issues = new Map(Object.keys(config.mappings).map(sourceId => [sourceId, {}]))
+  for (const bindings of targetBindings(config.mappings, sources)) {
+    if (bindings.length < 2) continue
+    if (bindings.length === 2 && canShareTarget(...bindings)) continue
+    for (const { sourceId, window } of bindings) issues.get(sourceId)[window] = 'duplicate_target'
+  }
+  for (const { id, kind } of sources) {
+    const mapping = Object.hasOwn(config.mappings, id) ? config.mappings[id] : null
+    if (mapping?.kind && mapping.kind !== kind) {
+      for (const window of Object.keys(mapping.windows)) issues.get(id)[window] = 'kind_mismatch'
+    }
+  }
+  return issues
+}
+
 /** Validate the shape of a sync config and return it with defaults applied. Throws a ConfigError. */
 export function validateSyncConfig(input) {
   if (!isObject(input)) throw invalid('The sync configuration must be a JSON object.')
@@ -51,8 +90,7 @@ export function validateSyncConfig(input) {
   }
 
   if (!isObject(input.mappings) || Object.keys(input.mappings).length === 0) throw invalid('mappings needs at least one source.')
-  const used = new Set()
-  const mappings = {}
+  const entries = []
   for (const [sourceId, mapping] of Object.entries(input.mappings)) {
     if (!SOURCE_ID.test(sourceId)) throw invalid(`Source id "${sourceId}" is not allowed.`)
     if (!isObject(mapping) || !isProviderId(mapping.providerId) || !isObject(mapping.windows)
@@ -65,13 +103,20 @@ export function validateSyncConfig(input) {
       if (!WINDOWS.includes(window)) throw invalid(`Source "${sourceId}" maps an unknown window: ${window}.`)
       if (quotaId === null) continue
       if (!isQuotaId(quotaId)) throw invalid(`Source "${sourceId}" maps window ${window} to something that is not a quota id.`)
-      const target = `${mapping.providerId}:${quotaId}`
-      if (used.has(target)) throw invalid(`The quota ${quotaId} is mapped more than once.`)
-      used.add(target)
       windows[window] = quotaId
     }
     if (Object.keys(windows).length === 0) throw invalid(`Source "${sourceId}" maps no window.`)
-    mappings[sourceId] = { ...(mapping.kind && { kind: mapping.kind }), providerId: mapping.providerId, windows }
+    entries.push([sourceId, { ...(mapping.kind && { kind: mapping.kind }), providerId: mapping.providerId, windows }])
+  }
+
+  const mappings = Object.fromEntries(entries)
+  for (const bindings of targetBindings(mappings)) {
+    if (bindings.length < 2) continue
+    const [first, second] = bindings
+    // Older mappings omit kind. The actual pair is checked once the presets are loaded.
+    if (bindings.length === 2 && first.window === second.window
+      && (!first.kind || !second.kind || canShareTarget(first, second))) continue
+    throw invalid(`The quota ${first.quotaId} is mapped more than once.`)
   }
 
   return {
@@ -110,12 +155,18 @@ export async function writeSyncConfig(file, config) {
  * definitions, `sources` the entries of the presets file. One result per mapped source.
  */
 export function bindingsStatus(config, providers, sources) {
+  const conflicts = mappingIssues(config, sources)
   return Object.entries(config.mappings).map(([sourceId, mapping]) => {
     const provider = providers.find(({ id }) => id === mapping.providerId)
+    const binding = validateBinding(provider, { sourceId, windows: mapping.windows }, sources)
+    const issues = conflicts.get(sourceId)
+    for (const window of Object.keys(issues)) delete binding.targets[window]
     return {
       sourceId,
       providerId: mapping.providerId,
-      ...validateBinding(provider, { sourceId, windows: mapping.windows }, sources),
+      ...binding,
+      status: Object.keys(issues).length ? 'invalid_mapping' : binding.status,
+      issues: { ...binding.issues, ...issues },
     }
   })
 }

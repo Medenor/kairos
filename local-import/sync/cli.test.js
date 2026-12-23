@@ -7,9 +7,10 @@ import { main } from './cli.js'
 import { writeSyncConfig } from './config.js'
 import { startFakeService } from './fakeService.js'
 import { acquireLock } from './lock.js'
+import { loadConfig } from '../config.js'
 import { createReader } from '../read.js'
 import { captureClaude } from '../capture-claude.js'
-import { NOW, claudeInput, rollout, writeRollout } from '../adapters/fixtures.js'
+import { NOW, claudeInput, orcaReadings, rollout, writeRollout } from '../adapters/fixtures.js'
 import { WEEKLY_ID, WEEKLY_Q_WEEK, baseConfig, claudeProvider, codexProvider } from './sync.testkit.js'
 
 async function setup(t) {
@@ -226,4 +227,26 @@ test('status reads the published record when there is no local copy', async (t) 
   world.lines.length = 0
   assert.equal(await world.call(['status', '--config', world.presets]), 0)
   assert.equal(world.lines.filter((line) => line === `  last success: ${new Date(NOW).toISOString()}`).length, 2)
+})
+
+test('the sync CLI accepts strict local Orca presets and the manual launcher rejects them', async (t) => {
+  const world = await setup(t)
+  const path = join(world.root, 'readings.json')
+  const preset = { id: 'my-codex', label: 'Orca Codex', kind: 'orca-codex', readingsPath: 'readings.json', account: 'default' }
+  const declare = (sources) => writeFile(world.presets, JSON.stringify({ schemaVersion: 1, sources }))
+  await writeFile(path, JSON.stringify(orcaReadings()))
+  await declare([preset])
+  assert.deepEqual(await loadConfig(world.presets, { allowOrca: true }), [{ ...preset, readingsPath: path }])
+  await assert.rejects(() => loadConfig(world.presets), /Invalid or duplicate quota source/)
+  const command = ['run', '--config', world.presets]
+  assert.equal(await world.call(command), 0)
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 48)
+  assert.match(world.lines[0], /my-codex: ok/)
+
+  for (const invalid of [[{ ...preset, account: undefined }], [{ ...preset, account: '  ' }],
+    [{ ...preset, extra: true }], [preset, { ...preset, id: 'duplicate' }]]) {
+    await declare(invalid)
+    assert.equal(await world.call(command), 1)
+    assert.match(world.errors.at(-1), /config_invalid/)
+  }
 })

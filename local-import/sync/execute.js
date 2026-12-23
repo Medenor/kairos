@@ -12,7 +12,7 @@ function describeWindow({ window, outcome, reason }) {
 
 /** One line per source: ok, skipped:<reason> or problem:<reason>. Never a path, token or raw record. */
 export function formatSource(entry) {
-  const detail = entry.windows.length && entry.outcome !== 'skipped' ? ` (${entry.windows.map(describeWindow).join(', ')})` : ''
+  const detail = entry.windows.length ? ` (${entry.windows.map(describeWindow).join(', ')})` : ''
   const status = entry.reason ? `${entry.outcome}:${entry.reason}` : entry.outcome
   return `${entry.sourceId}: ${status}${detail}`
 }

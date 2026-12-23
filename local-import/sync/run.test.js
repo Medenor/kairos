@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createReader } from '../read.js'
 import { captureClaude } from '../capture-claude.js'
-import { claudeInput, makeFixture, rollout, writeRollout } from '../adapters/fixtures.js'
+import { claudeInput, makeFixture, orcaPoint, orcaReadings, orcaSeries, rollout, writeRollout } from '../adapters/fixtures.js'
+import { readOrca } from '../adapters/orca.js'
 import { runSync } from './run.js'
 import { recordStatuses } from './status.js'
 import {
@@ -429,3 +430,109 @@ test('a first reading saved by another writer between the read and the create is
   const week = summary(result, 'my-codex').windows.find(({ window }) => window === '7d')
   assert.deepEqual([week.outcome, week.reason], ['skipped', 'newer_saved'])
 }))
+
+test('mixed sources choose one freshest candidate per quota, with classic precedence for incoming ties', async () => {
+  const sources = [...SOURCES, { id: 'app', kind: 'orca-codex' }]
+  const target = { providerId: WEEKLY_ID, windows: { '5h': WEEKLY_Q_SESSION, '7d': WEEKLY_Q_WEEK } }
+  for (const reverse of [false, true]) {
+    const entries = [['my-codex', target], ['app', target]]
+    if (reverse) entries.reverse()
+    await withWorld(async (world) => {
+      const reader = createReader(sources, { now: () => NOW, adapters: {
+        codex: async () => windows(30, 40),
+        'orca-codex': async () => ({ windows: {
+          '5h': observation(50, { observedAt: at(-MIN) }), '7d': observation(60),
+        } }),
+      } })
+      const refresh = (extra = {}) => run(world, {}, { sources, reader, ...extra })
+      const dry = await refresh({ dryRun: true })
+      assert.equal(dry.sources.flatMap(source => source.windows).filter(window => window.outcome === 'would_write').length, 2)
+      assert.equal(world.service.writes().length, 0)
+      await refresh()
+      assert.deepEqual(world.service.readingRows().map(({ source, value }) => [source, value]).sort(), [['codex', 40], ['orca-codex', 50]])
+      const replay = await refresh()
+      assert.equal(replay.sources.flatMap(source => source.windows).some(window => window.outcome === 'written'), false)
+      assert.equal(world.service.readingRows().length, 2)
+    }, { mappings: Object.fromEntries(entries) })
+  }
+})
+
+test('an incompatible Orca file preserves its reading while the matching classic source keeps updating', async (t) => {
+  const root = await makeFixture(t)
+  const readingsPath = join(root, 'orca.json')
+  const sources = [...SOURCES, { id: 'app', kind: 'orca-codex', account: 'default', readingsPath }]
+  const target = { providerId: WEEKLY_ID, windows: { '5h': WEEKLY_Q_SESSION, '7d': WEEKLY_Q_WEEK } }
+  await withWorld(async (world) => {
+    let terminalTime = at(-4 * MIN)
+    const reader = createReader(sources, { now: () => NOW, adapters: {
+      codex: async () => ({ windows: { '5h': observation(30, { observedAt: terminalTime }) } }),
+      'orca-codex': readOrca,
+    } })
+    const refresh = async (offset) => {
+      const result = await run(world, {}, { reader, sources, now: NOW + offset })
+      await recordStatuses({ client: world.client, result, localFile: join(root, 'status.json'), now: NOW + offset, intervalSeconds: 300 })
+      return result
+    }
+    await writeFile(readingsPath, JSON.stringify(orcaReadings({
+      'local|codex|default|session': orcaSeries(300, orcaPoint(21.5, -3 * MIN)),
+    })))
+    await refresh(0)
+    await writeFile(readingsPath, JSON.stringify({ version: 2, series: {} }))
+    terminalTime = at(-MIN)
+    const result = await refresh(MIN)
+    assert.equal(summary(result, 'app').reason, 'incompatible')
+    assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_SESSION), 30)
+    assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 48)
+    assert.equal(world.service.quotaStamp(WEEKLY_ID, WEEKLY_Q_WEEK), at(-4000))
+    assert.equal(world.service.statusRecord('orca-codex').payload.lastSuccessAt, at(0))
+    assert.equal(world.service.statusRecord('codex').payload.problem, null)
+
+    await writeFile(readingsPath, JSON.stringify(orcaReadings()))
+    await refresh(2 * MIN)
+    assert.equal(world.service.statusRecord('orca-codex').payload.problem, null)
+    assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_SESSION), 21.5)
+  }, { mappings: { app: target, 'my-codex': target } })
+})
+
+test('legacy mapping kinds are checked before a conflicting target can be written', () => withWorld(async (world) => {
+  const sources = [...SOURCES, { id: 'app', kind: 'orca-claude' }]
+  const reader = createReader(sources, { now: () => NOW, adapters: {
+    codex: async () => windows(30, 50),
+    'orca-claude': async () => windows(40, 60),
+  } })
+  const result = await run(world, {}, { sources, reader })
+  assert.equal(summary(result, 'app').reason, 'mapping_broken')
+  assert.equal(summary(result, 'my-codex').reason, 'mapping_broken')
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), undefined)
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_SESSION), 30)
+}, { mappings: {
+  'my-codex': { providerId: WEEKLY_ID, windows: { '5h': WEEKLY_Q_SESSION, '7d': WEEKLY_Q_WEEK } },
+  app: { providerId: WEEKLY_ID, windows: { '7d': WEEKLY_Q_WEEK } },
+} }))
+
+test('mixed sync repairs only the saved winner and leaves an equal-time manual reading intact', () => withWorld(async (world) => {
+  const sources = [...SOURCES, { id: 'app', kind: 'orca-codex' }]
+  const reader = createReader(sources, { now: () => NOW, adapters: {
+    codex: async () => ({ windows: {
+      '5h': observation(30, { observedAt: at(-MIN) }), '7d': observation(40),
+    } }),
+    'orca-codex': async () => ({ windows: {
+      '5h': observation(50), '7d': observation(60),
+    } }),
+  } })
+  world.service.seedManual(world.providers[0], WEEKLY_Q_WEEK, 75, at(-2 * MIN), at(HOUR))
+  const refresh = () => run(world, {}, { sources, reader })
+  const result = await refresh()
+  assert.equal(summary(result, 'app').windows[0].reason, 'superseded')
+  assert.equal(world.service.quotaValue(WEEKLY_ID, WEEKLY_Q_WEEK), 75)
+  const reset = world.service.find(`${WEEKLY_ID}:${quotaResetKey(WEEKLY_Q_SESSION)}`, 'quota_state')
+  world.service.records.get(reset.id).deleted_at = at(0)
+  assert.equal(world.service.quotaReset(WEEKLY_ID, WEEKLY_Q_SESSION), undefined)
+  const repaired = await refresh()
+  assert.equal(summary(repaired, 'my-codex').windows[0].reason, 'repaired')
+  assert.equal(world.service.quotaReset(WEEKLY_ID, WEEKLY_Q_SESSION), at(2 * HOUR))
+  assert.equal(world.service.readingRows().filter(row => row.source).length, 1)
+}, { mappings: {
+  app: { providerId: WEEKLY_ID, windows: { '5h': WEEKLY_Q_SESSION, '7d': WEEKLY_Q_WEEK } },
+  'my-codex': { providerId: WEEKLY_ID, windows: { '5h': WEEKLY_Q_SESSION, '7d': WEEKLY_Q_WEEK } },
+} }))

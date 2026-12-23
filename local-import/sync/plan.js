@@ -6,7 +6,8 @@ import { currentReadings } from '../../src/history/currentReadings.js'
 import { READING_PREFIX, validReading } from '../../src/history/readings.js'
 import { quotaResetKey, quotaTimeKey } from '../../src/utils.js'
 import { WINDOWS } from '../../src/localImport/model.js'
-import { decideWrite, toCandidate } from '../../src/localImport/syncRules.js'
+import { decideWrite, isOrcaSource, toCandidate } from '../../src/localImport/syncRules.js'
+import { readingId } from './readingId.js'
 
 export const recordKey = (recordType, logicalKey) => `${recordType}\u0000${logicalKey}`
 
@@ -49,7 +50,9 @@ export function planWindow(world, { kind, providerId, window, quotaId, observati
   const quota = provider?.quotas.find(({ id }) => id === quotaId)
   const candidate = toCandidate(observation, quota, kind)
   let decision = decideWrite(candidate, quota ? effectiveReading(world, provider, quota) : null, world.now)
-  if (!decision.write && decision.reason === 'duplicate') {
+  if (decision.reason === 'duplicate' && world.index.has(recordKey(
+    'snapshot', readingId(provider.id, quota.id, kind, candidate.observedAt),
+  ))) {
     const stored = storedState(world, provider, quota)
     if (stored.value !== candidate.value || stored.readAt !== candidate.observedAt || stored.resetAt !== candidate.resetAt) {
       decision = { write: true, repair: true }
@@ -59,3 +62,11 @@ export function planWindow(world, { kind, providerId, window, quotaId, observati
 }
 
 export const mappedWindows = (mapping) => WINDOWS.filter((window) => mapping.windows[window])
+
+/** Rank writeable plans for one target before any history or live record is written. */
+export function outranksPlan(plan, previous) {
+  if (!previous) return true
+  const difference = Date.parse(plan.candidate.observedAt) - Date.parse(previous.candidate.observedAt)
+  return difference > 0 || (difference === 0
+    && !isOrcaSource(plan.candidate.source) && isOrcaSource(previous.candidate.source))
+}

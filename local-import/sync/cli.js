@@ -32,7 +32,7 @@ async function loadSetup(values, deps) {
   }
   const presets = resolve(deps.cwd, values.config)
   try {
-    return { presets, sources: await loadConfig(presets), config: await loadSyncConfig(syncConfigPath(presets)) }
+    return { presets, sources: await loadConfig(presets, { allowOrca: true }), config: await loadSyncConfig(syncConfigPath(presets)) }
   } catch (error) {
     deps.err(error instanceof ConfigError ? `${error.code}: ${error.message}` : `config_invalid: ${error.message}`)
     return null
@@ -130,7 +130,7 @@ async function retireSync(presets, deps) {
     return true
   }
   const localFile = localStatusPath(presets)
-  const sources = await loadConfig(presets).catch(() => [])
+  const sources = await loadConfig(presets, { allowOrca: true }).catch(() => [])
   const kinds = [...new Set([...mappedKinds(config, sources), ...Object.keys(await loadLocalStatuses(localFile))])]
   try {
     await retireStatuses({ client: await clientFor(config, deps.fetchImpl), kinds, localFile })

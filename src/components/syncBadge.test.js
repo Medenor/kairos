@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
+import { currentReadings } from '../history/currentReadings.js'
 import { toRuntimeServices } from '../providers/runtime.js'
 import { sampleCatalogue, WEEKLY_ID, WEEKLY_Q_SESSION, WEEKLY_Q_WEEK } from '../providers/fixtures/sampleProviders.js'
 import { quotaResetKey, quotaTimeKey } from '../utils.js'
@@ -93,4 +94,31 @@ test('a synced value is marked old once it passes the limit of its window', () =
   assert.doesNotMatch(shown(13 * 60, undefined, null), mark)
   assert.doesNotMatch(shown(6 * 60, undefined), mark)
   assert.match(shown(13 * 60, undefined), mark)
+})
+
+test('shows Orca with the effective age and removes the badge for newer classic or manual readings', () => {
+  for (const source of ['orca-claude', 'orca-codex']) {
+    const orca = row(WEEKLY_Q_WEEK, at(-7 * MIN), source, '7d')
+    assert.match(render(live(orca.readAt), [orca]), /From Orca · <\/span>updated 7 min ago/)
+    const classic = row(WEEKLY_Q_WEEK, at(-4 * MIN), 'codex')
+    assert.match(render(live(classic.readAt), [orca, classic]), /From Codex · <\/span>updated 4 min ago/)
+    assert.doesNotMatch(render(live(at(-MIN)), [orca, classic]), /From Orca|From Codex/)
+  }
+})
+
+test('both history orders show the same equal-time value, reset and source', () => {
+  const stamp = at(-MIN)
+  const classic = { ...row(WEEKLY_Q_WEEK, stamp, 'codex', '7d', 60), id: 'quota-reading:sync-a', resetAt: at(2 * 3600000) }
+  const orca = { ...row(WEEKLY_Q_WEEK, stamp, 'orca-codex', '7d', 65), id: 'quota-reading:sync-z' }
+  for (const app of [orca, { ...orca, value: classic.value }]) {
+    const expected = app.value > classic.value ? app : classic
+    for (const history of [[classic, app], [app, classic]]) {
+      const current = currentReadings({ [WEEKLY_ID]: live(stamp) }, [svc], history, NOW)[WEEKLY_ID]
+      assert.equal(current[WEEKLY_Q_WEEK], expected.value)
+      assert.equal(current[quotaResetKey(WEEKLY_Q_WEEK)], expected.resetAt)
+      const html = render(current, history)
+      assert.match(html, new RegExp(`From ${expected === classic ? 'Codex' : 'Orca'}`))
+      assert.ok(html.includes(`dateTime="${expected.resetAt}"`))
+    }
+  }
 })

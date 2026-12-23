@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Automatic quota sync can read 5-hour and 7-day observations for a selected Claude or Codex account from Orca. It picks the newest eligible reading when terminal and Orca sources share a quota. The dashboard shows “From Orca” with the stored reading age and reports source problems separately for Orca Claude and Orca Codex.
+
 - The dedicated local dashboard can import 5-hour and 7-day quota readings from configured Codex sessions and Claude Code status-line captures. Review and edit readings before saving them with their observation times and exact resets. If a CLI changes its output format, the preview reports the source as not recognized instead of empty.
 - The new `quota-sync` agent keeps your quotas current by itself: a login job reads Codex and Claude Code on the machine that has them and writes the readings to the shared service, so the production dashboard shows them without typing. Quotas it updates show "From Codex" or "From Claude Code" next to their age (and "Old reading" once past their freshness limit), a newer reading you enter by hand is never overwritten, and a notice on the Quotas page names the source and the cause when a source breaks, a CLI changes its output, or the sync stops reporting. Set it up with `npm run quota-sync -- setup`. It relaxes the local import's review step by choice: see [SECURITY.md](docs/SECURITY.md#automatic-local-quota-sync).
 

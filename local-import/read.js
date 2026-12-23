@@ -2,7 +2,11 @@ import { normalizeObservation, WINDOWS } from '../src/localImport/model.js'
 
 const FAILURES = new Set(['missing', 'unreadable', 'incompatible', 'no_snapshot', 'scan_limited'])
 
+const readOrca = async (source, options) => (await import('./adapters/orca.js')).readOrca(source, options)
+
 const defaultAdapters = {
+  'orca-claude': readOrca,
+  'orca-codex': readOrca,
   codex: async (source, options) => (await import('./adapters/codex.js')).readCodex(source, options),
   claude: async (source, options) => (await import('./adapters/claude.js')).readClaude(source, options),
 }

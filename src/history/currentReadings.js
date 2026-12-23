@@ -1,5 +1,5 @@
-import { getConsumedPct, quotaResetKey, quotaTimeKey } from '../utils.js'
-import { validReading } from './readings.js'
+import { quotaResetKey, quotaTimeKey } from '../utils.js'
+import { isNewerReading, validReading } from './readings.js'
 
 function latestReadings(readings) {
   const latest = new Map()
@@ -7,12 +7,7 @@ function latestReadings(readings) {
     if (!validReading(reading)) continue
     const key = JSON.stringify([reading.providerId, reading.quotaId, reading.type, reading.currency ?? null])
     const previous = latest.get(key)
-    const time = Date.parse(reading.readAt)
-    // Match the pace graph's ordering when two percentage readings share an instant.
-    if (!previous || time > Date.parse(previous.readAt) ||
-      (time === Date.parse(previous.readAt) && getConsumedPct(reading, reading.value) > getConsumedPct(previous, previous.value))) {
-      latest.set(key, reading)
-    }
+    if (isNewerReading(reading, previous)) latest.set(key, reading)
   }
   return latest
 }

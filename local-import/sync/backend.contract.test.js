@@ -5,15 +5,24 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createServer } from 'node:net'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { networkInterfaces, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { classifyError, createSyncClient, health, resolveWorkspace } from './apiClient.js'
 import { applyServerRecords } from '../../src/stateTransitions.js'
-import { applyCatalogueRecords, emptyCatalogue } from '../../src/providers/records.js'
+import { applyCatalogueRecords, emptyCatalogue, providerKey } from '../../src/providers/records.js'
 import { validReading } from '../../src/history/readings.js'
 import { quotaResetKey, quotaTimeKey } from '../../src/utils.js'
+
+import { main } from './cli.js'
+import { writeSyncConfig } from './config.js'
+import { createReader } from '../read.js'
+import { makeFixture, orcaPoint, orcaReadings, orcaSeries } from '../adapters/fixtures.js'
+import {
+  CLAUDE_Q_SESSION, CLAUDE_Q_WEEK, HOUR, NOW, WEEKLY_Q_SESSION, WEEKLY_Q_WEEK, at,
+  baseConfig, claudeProvider, codexProvider, orcaScenario,
+} from './sync.testkit.js'
 
 const root = resolve(fileURLToPath(import.meta.url), '../../..')
 const hasSqlite = spawnSync('sqlite3', ['-version']).status === 0
@@ -29,13 +38,13 @@ const freePort = () => new Promise((done, fail) => {
   })
 })
 
-async function startBackend(t, { allowedSubnets }) {
+async function startBackend(t, { allowedSubnets, host = '0.0.0.0' }) {
   const dir = await mkdtemp(join(tmpdir(), 'kairos-sync-backend-'))
   const port = await freePort()
   const child = spawn(process.execPath, ['backend/src/server.js'], {
     cwd: root,
     env: {
-      ...process.env, HOST: '0.0.0.0', PORT: String(port), DB_PATH: join(dir, 'contract.db'),
+      ...process.env, HOST: host, PORT: String(port), DB_PATH: join(dir, 'contract.db'),
       LAN_ONLY: 'true', ALLOWED_SUBNETS: allowedSubnets,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -110,4 +119,72 @@ test('a client outside the allowed subnets is refused with LAN_ONLY', { skip: (!
   await assert.rejects(() => client.list(), (e) => classifyError(e) === 'rejected' && e.code === 'LAN_ONLY' && e.status === 403)
   await assert.rejects(() => client.create('quota_state', 'p_a:q_a', { value: 1 }), (e) => classifyError(e) === 'rejected')
   assert.equal(await health(outside, { timeoutMs: 1000 }), true)
+})
+
+test('both Orca presets run, replay and report independent health on an isolated SQLite backend', { skip: !hasSqlite }, async (t) => {
+  const { base } = await startBackend(t, { allowedSubnets: '127.0.0.1/32', host: '127.0.0.1' })
+  const client = createSyncClient({ apiBase: base, workspaceId: await resolveWorkspace(base) })
+  const codex = codexProvider()
+  codex.quotas.find(quota => quota.id === WEEKLY_Q_WEEK).type = 'remaining_pct'
+  for (const provider of [codex, claudeProvider()]) await client.create('routing_config', providerKey(provider.id), provider)
+
+  const scratch = await makeFixture(t)
+  const presets = join(scratch, 'presets.json')
+  const readings = join(scratch, 'orca.json')
+  const { sources, mappings } = orcaScenario('orca.json')
+  await writeFile(presets, JSON.stringify({ schemaVersion: 1, sources }))
+  await writeSyncConfig(join(scratch, 'sync.json'), baseConfig(base, mappings))
+  await writeFile(readings, JSON.stringify(orcaReadings()))
+
+  const output = []
+  const bodies = []
+  const call = (action, ...args) => main([action, '--config', presets, ...args], {
+    now: () => NOW, readerFor: entries => createReader(entries, { now: () => NOW }), jobState: async () => 'not loaded',
+    out: line => output.push(line), err: line => assert.fail(line),
+    fetchImpl: (url, init) => {
+      if (init?.body) bodies.push(JSON.parse(init.body))
+      return fetch(url, init)
+    },
+  })
+  assert.equal(await call('run', '--dry-run'), 0)
+  assert.deepEqual(bodies, [])
+  assert.equal(output.filter(line => line.includes('5h would_write, 7d would_write')).length, 2)
+  assert.equal(await call('run'), 0)
+  assert.equal(await call('status'), 0)
+  const rows = async () => (await client.list('snapshot')).map(({ payload }) => payload).filter(validReading)
+  assert.deepEqual((await rows()).map(({ quotaId, source, value, readAt, resetAt }) => [quotaId, source, value, readAt, resetAt]).sort(), [
+    [WEEKLY_Q_SESSION, 'orca-codex', 21.5, at(-2000), at(HOUR)],
+    [WEEKLY_Q_WEEK, 'orca-codex', 52, at(-4000), at(24 * HOUR)],
+    [CLAUDE_Q_SESSION, 'orca-claude', 12, at(-3000), at(HOUR)],
+    [CLAUDE_Q_WEEK, 'orca-claude', 33, at(-6000), at(HOUR)],
+  ].sort())
+  const sent = JSON.stringify(bodies)
+  for (const text of [scratch, 'orca.json', 'example', 'default', 'app-codex', 'app-claude', 'windowMinutes', 'points', 'series']) {
+    assert.equal(sent.includes(text), false, text)
+  }
+
+  const before = bodies.length
+  assert.equal(await call('run'), 0)
+  assert.equal(bodies.length, before)
+
+  // A format error in one selected series leaves its prior values intact.
+  await writeFile(readings, JSON.stringify(orcaReadings({
+    'local|claude|example|session': { invalid: true },
+    'local|codex|default|weekly': orcaSeries(10080, orcaPoint(60, -1000)),
+  })))
+  assert.equal(await call('run'), 0)
+  assert.equal(await call('status'), 2)
+  assert.equal((await client.getByKey('routing_config', 'quota-sync-status:orca-claude')).payload.problem.reason, 'incompatible')
+  assert.equal((await client.getByKey('routing_config', 'quota-sync-status:orca-codex')).payload.problem, null)
+  assert.equal((await client.getByKey('quota_state', `${codex.id}:${WEEKLY_Q_WEEK}`)).payload.value, 40)
+  assert.equal((await rows()).filter(({ source }) => source === 'orca-claude').length, 2)
+
+  await writeFile(readings, JSON.stringify(orcaReadings({
+    'local|claude|example|session': orcaSeries(300, orcaPoint(24, -1000)),
+    'local|claude|example|weekly': orcaSeries(10080, orcaPoint(80, -1000, null)),
+  })))
+  assert.equal(await call('run'), 0)
+  assert.match(output.findLast(line => line.startsWith('app-claude:')), /5h written, 7d skipped:unknown_reset/)
+  assert.equal((await client.getByKey('routing_config', 'quota-sync-status:orca-claude')).payload.problem, null)
+  assert.equal((await rows()).filter(({ quotaId }) => quotaId === CLAUDE_Q_WEEK).length, 1)
 })

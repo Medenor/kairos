@@ -109,3 +109,20 @@ test('checks the mappings against the live catalogue with the 009 binding rules'
   const cash = valid({ mappings: { 'my-codex': { providerId: PAYG_ID, windows: { '5h': PAYG_Q } } } })
   assert.equal(bindingsStatus(cash, providers, sources)[0].status, 'invalid_mapping')
 })
+
+test('allows only corresponding classic and Orca mappings to share one target and window', async (t) => {
+  const file = join(await dir(t), 'sync.json')
+  const target = { providerId: WEEKLY_ID, windows: { '5h': WEEKLY_Q_SESSION } }
+  const sources = [{ id: 'terminal', kind: 'codex' }, { id: 'app', kind: 'orca-codex' }]
+  const providers = [sampleWeekly()]
+  const config = valid({ mappings: { terminal: target, app: { ...target, kind: 'orca-codex' } } })
+  await writeSyncConfig(file, config)
+  assert.deepEqual(bindingsStatus(await loadSyncConfig(file), providers, sources).map(result => result.status), ['valid', 'valid'])
+  assert.equal(bindingsStatus(config, providers, [sources[0], { id: 'app', kind: 'codex' }])[1].status, 'invalid_mapping')
+  for (const [terminal, app] of [['codex', 'codex'], ['claude', 'orca-codex'], ['orca-claude', 'orca-codex']]) {
+    await assert.rejects(() => writeSyncConfig(file, valid({ mappings: {
+      terminal: { ...target, kind: terminal }, app: { ...target, kind: app },
+    } })), { code: 'config_invalid' })
+  }
+  assert.equal(bindingsStatus(config, providers, [{ id: 'terminal', kind: 'claude' }, sources[1]])[0].status, 'invalid_mapping')
+})
