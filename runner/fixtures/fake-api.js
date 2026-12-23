@@ -32,6 +32,8 @@ function envelope(status, code, message, details = null) {
  *  - put(logicalKey, payload)  bump (or create) a record as "another client" would; returns it
  *  - failNext(status, { code, message, times })  next request(s) answer this error instead
  *  - setDelay(ms)  hold every response for ms (for timeout tests)
+ *  - setOffline(flag)  drop every connection without an answer (a network error for the client)
+ * Also answers GET /health and GET /api/v1/workspaces/default like the backend.
  */
 export async function start({ workspaceId = 'ws-test', records: seedRecords = [], now = () => new Date() } = {}) {
   const records = new Map()
@@ -39,6 +41,7 @@ export async function start({ workspaceId = 'ws-test', records: seedRecords = []
   let lastStamp = 0
   let delayMs = 0
   let forced = null
+  let offline = false
 
   const stamp = () => {
     lastStamp = Math.max(now().getTime(), lastStamp + 1)
@@ -76,6 +79,10 @@ export async function start({ workspaceId = 'ws-test', records: seedRecords = []
 
   function route(method, segments, url, body) {
     // segments: ['api','v1','workspaces',ws,...]
+    if (method === 'GET' && segments.length === 1 && segments[0] === 'health') return { status: 200, body: { status: 'ok' } }
+    if (method === 'GET' && segments.join('/') === 'api/v1/workspaces/default') {
+      return { status: 200, body: { id: workspaceId, name: 'Default Workspace' } }
+    }
     if (segments[0] !== 'api' || segments[1] !== 'v1' || segments[2] !== 'workspaces') {
       return envelope(404, 'NOT_FOUND', 'Route not found')
     }
@@ -129,6 +136,11 @@ export async function start({ workspaceId = 'ws-test', records: seedRecords = []
   }
 
   const server = createServer((req, res) => {
+    // Offline: the connection dies before any answer, which a client sees as a network error.
+    if (offline) {
+      req.socket.destroy()
+      return
+    }
     const chunks = []
     req.on('data', (chunk) => chunks.push(chunk))
     req.on('end', () => {
@@ -201,6 +213,9 @@ export async function start({ workspaceId = 'ws-test', records: seedRecords = []
     },
     setDelay(ms) {
       delayMs = ms
+    },
+    setOffline(value) {
+      offline = Boolean(value)
     },
     close() {
       server.closeAllConnections?.()

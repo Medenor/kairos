@@ -5,6 +5,14 @@ export const READINGS_STORAGE_KEY = 'kairos:quota-readings'
 export const PENDING_CREATE = 'create'
 export const PENDING_CORRECTION = 'correction'
 
+// A reading row written by the automatic local sync carries the kind of CLI it came from. Anything else
+// in `source` is ignored, so the row stays valid and is simply not attributed.
+export const READING_SOURCES = Object.freeze(['codex', 'claude'])
+
+export function readingSource(reading) {
+  return READING_SOURCES.includes(reading?.source) ? reading.source : null
+}
+
 export function validReading(reading) {
   return Boolean(reading &&
     typeof reading.id === 'string' && /^quota-reading:[\w-]+$/.test(reading.id) &&
