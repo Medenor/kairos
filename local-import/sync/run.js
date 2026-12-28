@@ -9,7 +9,7 @@ export const MAX_ATTEMPTS = 3
 const READ_TIMEOUT_MS = 5000
 const READER_PROBLEMS = new Set(['missing', 'unreadable', 'incompatible', 'no_snapshot', 'scan_limited'])
 // An outcome that confirms the dashboard already holds a reading at least as new as the observation.
-const CONFIRMED_SKIPS = new Set(['duplicate', 'newer_saved'])
+const CONFIRMED_SKIPS = new Set(['duplicate', 'newer_saved', 'lower_than_saved'])
 const isConfirmed = ({ outcome, reason }) => outcome === 'written' || outcome === 'would_write'
   || (outcome === 'skipped' && CONFIRMED_SKIPS.has(reason))
 

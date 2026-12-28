@@ -1,5 +1,6 @@
 import { historyPeriods } from './periods.js'
 import { CYCLE_DAYS } from '../providers/schema.js'
+import { isStaleRepeat } from './readings.js'
 
 const MAX_WEEKS = 8
 const MIN_WEEKS = 3
@@ -67,6 +68,20 @@ function latestComparison(currentPoints, weeks, now) {
   return { usableWeeks, usualPct, differencePts, status, ageMs }
 }
 
+// Rows saved before the sync refused stale repeats stay in the log, but are not evidence of pace.
+// `readings` holds one quota in time order.
+function withoutStaleRepeats(readings) {
+  const highest = new Map()
+  return readings.filter((reading) => {
+    if (!reading.resetAt) return true
+    const reset = Date.parse(reading.resetAt)
+    const previous = highest.get(reset)
+    if (isStaleRepeat(reading, previous)) return false
+    if (!previous || percentUsed(reading) > percentUsed(previous)) highest.set(reset, reading)
+    return true
+  })
+}
+
 // The caller scopes readings to a single provider. Resolve reset boundaries once for all its quotas.
 export function weeklyPaces({ resetDate, resetTime, resetTimeZone, now, readings, quotaIds }) {
   const result = new Map()
@@ -86,16 +101,18 @@ export function weeklyPaces({ resetDate, resetTime, resetTimeZone, now, readings
     // Readings of one instant are ordered by usage, never by their random id: the highest one counts as
     // the latest, and is the one a past week keeps.
     for (const reading of period.readings.sort((a, b) => Date.parse(a.readAt) - Date.parse(b.readAt) || percentUsed(a) - percentUsed(b))) {
-      const elapsed = Date.parse(reading.readAt) - start
-      const usedPct = percentUsed(reading)
       if (!readingsByQuota.has(reading.quotaId)) readingsByQuota.set(reading.quotaId, [])
-      const points = readingsByQuota.get(reading.quotaId)
-      const point = { position: elapsed / duration, usedPct, readAt: reading.readAt }
-      // Keep all observed points in the current cycle. A historical curve needs one value per instant.
-      if (!period.current && points.at(-1)?.position === point.position) points[points.length - 1] = point
-      else points.push(point)
+      readingsByQuota.get(reading.quotaId).push(reading)
     }
-    for (const [id, points] of readingsByQuota) {
+    for (const [id, observed] of readingsByQuota) {
+      const points = []
+      for (const reading of withoutStaleRepeats(observed)) {
+        const elapsed = Date.parse(reading.readAt) - start
+        const point = { position: elapsed / duration, usedPct: percentUsed(reading), readAt: reading.readAt }
+        // Keep all observed points in the current cycle. A historical curve needs one value per instant.
+        if (!period.current && points.at(-1)?.position === point.position) points[points.length - 1] = point
+        else points.push(point)
+      }
       const group = groups.get(id)
       if (period.current) group.currentPoints = points
       else {

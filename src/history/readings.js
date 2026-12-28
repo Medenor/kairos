@@ -22,6 +22,15 @@ export function isNewerReading(reading, previous) {
   return consumption ? consumption > 0 : reading.id < previous.id
 }
 
+// Every open Claude Code session repeats the limits of its own last response, and the capture can only stamp
+// them with the time it saw them. An idle session therefore reports an old, lower usage as if it were new.
+// Usage cannot fall before its reset, so a lower Claude Code reading for the same exact reset is such a repeat.
+export function isStaleRepeat(reading, previous) {
+  return reading.source === 'claude' && Boolean(reading.resetAt && previous?.resetAt) &&
+    Date.parse(reading.resetAt) === Date.parse(previous.resetAt) &&
+    getConsumedPct(reading, reading.value) < getConsumedPct({ type: reading.type }, previous.value)
+}
+
 export function validReading(reading) {
   return Boolean(reading &&
     typeof reading.id === 'string' && /^quota-reading:[\w-]+$/.test(reading.id) &&

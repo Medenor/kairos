@@ -31,6 +31,7 @@ Inputs: candidate and the effective current reading of that quota (the dashboard
 | Quota missing, not a percentage quota or type changed | skip, `mapping_broken` |
 | `observedAt` equals the effective reading time and the value and reset match | skip, `duplicate` |
 | `observedAt` is not after the effective reading time | skip, `newer_saved` |
+| Source is `claude` and usage is lower than the effective reading for the same reset (an idle session repeating its last response) | skip, `lower_than_saved` |
 | Otherwise | write |
 
 ## Records written

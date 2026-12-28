@@ -1,7 +1,7 @@
 // Pure rules of the automatic quota sync (feature 010). The agent that writes readings and the
 // dashboard that shows them use the same functions, so they cannot disagree on conflicts or staleness.
 // Nothing here reads the clock or the disk: `now` is always passed in.
-import { READING_SOURCES, isNewerReading, readingSource, validReading } from '../history/readings.js'
+import { READING_SOURCES, isNewerReading, isStaleRepeat, readingSource, validReading } from '../history/readings.js'
 import { MAX_AGE, WINDOWS, isPercentageQuota, toQuotaValue, utcInstant } from './model.js'
 
 export const SYNC_SOURCES = READING_SOURCES
@@ -50,6 +50,7 @@ export function toCandidate(window, quota, source) {
  * `effective` is `{ readAt, value, resetAt? }` from the dashboard's own overlay, or null. Returns
  * `{ write: true }` or `{ write: false, reason }`. An observation is only ever written when it is
  * strictly newer than what the dashboard already shows, so a manual entry always wins over an older one.
+ * A Claude Code reading must also not be lower than the saved one for the same reset (`isStaleRepeat`).
  */
 export function decideWrite(candidate, effective, now) {
   if (candidate?.status !== 'usable') return { write: false, reason: candidate?.status ?? 'invalid' }
@@ -67,6 +68,7 @@ export function decideWrite(candidate, effective, now) {
     return { write: false, reason: 'duplicate' }
   }
   if (observedAt <= savedAt) return { write: false, reason: 'newer_saved' }
+  if (isStaleRepeat(candidate, effective)) return { write: false, reason: 'lower_than_saved' }
   return { write: true }
 }
 

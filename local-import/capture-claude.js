@@ -39,6 +39,16 @@ function statusLineWindows(input, observedAt, now) {
   return { windows: useful ? windows : {}, drift: !useful && !recognized && present }
 }
 
+// Each open session repeats the limits of its own last response, so an idle one can report an older state
+// than the file already holds: a lower usage for the same reset, or a reset that has passed.
+function isOlderState(current, prior, now) {
+  const currentReset = Date.parse(current.resetAt)
+  const priorReset = Date.parse(prior?.resetAt)
+  if (!Number.isFinite(prior?.usedPct) || !Number.isFinite(currentReset) || !Number.isFinite(priorReset)) return false
+  if (currentReset === priorReset) return Number.isFinite(current.usedPct) && current.usedPct < prior.usedPct
+  return currentReset < priorReset && currentReset <= now
+}
+
 async function acquireLock(database) {
   // A SQLite transaction holds an OS-managed lock. A killed status-line command
   // cannot leave a permanent lock that prevents the next callback from running.
@@ -99,6 +109,10 @@ export async function captureClaude(source, input, now = Date.now()) {
     for (const [id, current] of Object.entries(windows)) {
       const prior = previous.windows?.[id]
       const priorAt = Date.parse(prior?.observedAt)
+      if (priorAt <= now && isOlderState(current, prior, now)) {
+        windows[id] = prior
+        continue
+      }
       if (prior?.usedPct === current.usedPct && prior?.resetAt === current.resetAt &&
           Number.isFinite(priorAt) && priorAt <= now) {
         current.observedAt = prior.observedAt
