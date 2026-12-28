@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The last reset is now a date and an hour on the provider card. A reading entered on reset day before the reset stays in the closing cycle, so weekly pace and history no longer treat it as the start of the next one. A date saved earlier keeps working: it uses the provider's reset time, or local midnight when none is set.
 
+### Fixed
+
+- Weekly pace chart: an idle Claude Code session repeats the limits of its last response, and each repeat was saved as a new, lower reading (for example 40%, then 16%). The capture and the quota sync now refuse a Claude Code reading that is lower than the saved one for the same reset (`lower_than_saved`). The chart ignores such readings already saved, so its false "Usage fell" notice disappears.
+
 ## [0.2.0] - 2026-12-16
 
 ### Upgrade notes

@@ -144,3 +144,14 @@ test('carries the current cycle boundaries so the chart can name its reset dates
   assert.equal(result.cycle.end, '2026-03-30T00:00:00.000Z')
   assert.deepEqual(chartPace(result).cycle, result.cycle)
 })
+
+test('stale repeats of an idle Claude Code session are not plotted, real falls still are', () => {
+  const resetAt = new Date(start + WEEK).toISOString()
+  const synced = (hour, value, source = 'claude') => ({ ...at(0, hour, value), source, resetAt })
+  const usage = (readings) => compare(readings).currentPoints.map(({ usedPct }) => usedPct)
+  const readings = [synced(10, 16), synced(20, 40), synced(21, 16), synced(22, 41, 'orca-claude'), synced(23, 40), synced(24, 42)]
+  assert.deepEqual(usage(readings), [16, 40, 41, 42])
+  assert.equal(chartPace(compare(readings)).drop, null)
+  assert.deepEqual(usage([synced(20, 40), at(0, 21, 16)]), [40, 16])
+  assert.deepEqual(usage([synced(20, 40), synced(21, 16, 'orca-claude')]), [40, 16])
+})

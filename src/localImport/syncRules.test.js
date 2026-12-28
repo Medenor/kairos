@@ -199,3 +199,15 @@ test('the automatic update line names only the healthy sources', () => {
   assert.equal(automaticSourcesLabel({ claude: { schemaVersion: 1, kind: 'claude', retired: true } }, now), null)
   assert.equal(automaticSourcesLabel({}, now), null)
 })
+
+test('a Claude Code reading lower than the saved one for the same reset is a stale repeat', () => {
+  const saved = { readAt: at(-2 * MIN), value: 40, resetAt: at(3600000) }
+  const lower = toCandidate(usable(16), consumed, 'claude')
+  assert.deepEqual(decideWrite(lower, saved, NOW), { write: false, reason: 'lower_than_saved' })
+  assert.deepEqual(decideWrite(toCandidate(usable(16), remaining, 'claude'), { ...saved, value: 60 }, NOW), { write: false, reason: 'lower_than_saved' })
+  // Equal usage, a new cycle, a manual entry without a reset and sources that query the provider still write.
+  assert.deepEqual(decideWrite(toCandidate(usable(40), consumed, 'claude'), saved, NOW), { write: true })
+  assert.deepEqual(decideWrite(lower, { ...saved, resetAt: at(-MIN) }, NOW), { write: true })
+  assert.deepEqual(decideWrite(lower, { readAt: saved.readAt, value: 40 }, NOW), { write: true })
+  assert.deepEqual(decideWrite(toCandidate(usable(16), consumed, 'orca-claude'), saved, NOW), { write: true })
+})

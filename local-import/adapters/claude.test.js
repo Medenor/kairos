@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { Readable } from 'node:stream'
 import { readClaude } from './claude.js'
 import { captureClaude, captureMain } from '../capture-claude.js'
-import { NOW, at, claudeInput, makeFixture } from './fixtures.js'
+import { NOW, at, claudeInput, makeFixture, resetSeconds } from './fixtures.js'
 
 const preset = (root) => ({ id: 'test-claude', kind: 'claude', capturePath: join(root, 'quota.json') })
 const read = (source, now = NOW) => readClaude(source, { now })
@@ -27,12 +27,12 @@ test('writes only subscription windows with timestamps, private mode and preserv
 test('retains unchanged timestamps, replaces missing windows in newer partial captures, ignores gateway-only input', async (t) => {
   const source = preset(await makeFixture(t))
   await captureClaude(source, claudeInput(), NOW - 5000)
-  await captureClaude(source, claudeInput(10.25, 16), NOW - 4000)
+  await captureClaude(source, claudeInput(10.25, 78), NOW - 4000)
   let { windows } = await read(source)
   assert.equal(windows['5h'].observedAt, at(-5000))
   assert.equal(windows['7d'].observedAt, at(-4000))
 
-  await captureClaude(source, claudeInput(null, 16), NOW - 3000)
+  await captureClaude(source, claudeInput(null, 78), NOW - 3000)
   const expected = await read(source)
   assert.equal(expected.windows['5h'].status, 'missing')
   assert.equal(expected.windows['7d'].observedAt, at(-4000))
@@ -145,4 +145,31 @@ test('keeps diagnostics for a window without a reset alongside a usable capture'
   delete input.rate_limits.seven_day.resets_at
   await captureClaude(source, input, NOW - 2000)
   assert.equal((await read(source)).windows['7d'].status, 'unknown_reset')
+})
+
+test('an idle session repeating a lower or expired state never replaces the newer one', async (t) => {
+  const source = preset(await makeFixture(t))
+  await captureClaude(source, claudeInput(30, 40), NOW - 5000)
+  await captureClaude(source, claudeInput(5, 16), NOW - 4000)
+  let { windows } = await read(source)
+  assert.deepEqual([windows['5h'].usedPct, windows['5h'].observedAt], [30, at(-5000)])
+  assert.deepEqual([windows['7d'].usedPct, windows['7d'].observedAt], [40, at(-5000)])
+
+  const passed = claudeInput(90, 95)
+  passed.rate_limits.five_hour.resets_at = resetSeconds(-3600000)
+  await captureClaude(source, passed, NOW - 3000)
+  windows = (await read(source)).windows
+  assert.deepEqual([windows['5h'].status, windows['5h'].usedPct], ['usable', 30])
+  assert.equal(windows['7d'].usedPct, 95)
+})
+
+test('a lower usage after a reset replaces the previous cycle', async (t) => {
+  const source = preset(await makeFixture(t))
+  await captureClaude(source, claudeInput(80, 90), NOW - 5000)
+  const next = claudeInput(1, 2)
+  next.rate_limits.five_hour.resets_at = resetSeconds(2 * 3600000)
+  next.rate_limits.seven_day.resets_at = resetSeconds(8 * 86400000)
+  await captureClaude(source, next, NOW - 1000)
+  const { windows } = await read(source)
+  assert.deepEqual([windows['5h'].usedPct, windows['7d'].usedPct], [1, 2])
 })
